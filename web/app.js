@@ -311,7 +311,7 @@ function report(kind) {
 
 async function main() {
   const inline = $('inline-data').textContent.trim();
-  D = inline ? JSON.parse(inline) : await (await fetch('data.json')).json();
+  D = inline ? JSON.parse(inline) : window.HAMBA_DATA || await (await fetch('data.json')).json();
   if (CFG.GOOGLE_MAPS_API_KEY && CFG.GOOGLE_MAPS_API_KEY.length > 10) {
     try { map = googleMap(CFG.GOOGLE_MAPS_API_KEY); await map.init(); }
     catch (e) { map = null; $('map').innerHTML = ''; $('notice').hidden = false; $('notice').textContent = 'Google Maps did not load (' + e.message + '). Showing a simple drawing.'; }

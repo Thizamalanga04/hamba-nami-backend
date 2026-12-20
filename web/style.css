@@ -161,7 +161,7 @@ body[data-view=ride] #top,body[data-view=ride] #prefs{display:none}
   #notice{left:16px;right:auto;width:420px;margin:0;top:150px}
   #instr{left:16px;right:auto;width:420px;margin:0;top:24px}
   #sheet{left:16px;right:auto;width:420px;margin:0;top:150px;bottom:16px;max-height:none;border-radius:22px;box-shadow:0 8px 28px rgba(0,0,0,.5)}
-  body[data-view=home] #sheet{top:24px}
+  body[data-view=home] #sheet{top:24px;bottom:auto;max-height:calc(100vh - 48px)}
   body[data-view=ride] #sheet{top:auto}
   #sheet.peek #alts{display:block}
   #grip{display:none!important}
