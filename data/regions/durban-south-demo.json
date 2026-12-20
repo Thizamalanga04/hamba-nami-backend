@@ -1,0 +1,34 @@
+{
+  "region": {
+    "id": "za-kzn-durban-south-demo",
+    "name": "Durban South (DEMO: placeholder data)",
+    "bbox": [30.85, -30.0, 31.10, -29.80],
+    "data_status": "demo-placeholder"
+  },
+  "defaults": {},
+  "_note": "ALL coordinates, stop names between ranks, routes and fares below are PLACEHOLDERS to exercise the software. Replace with data confirmed by the taxi associations before showing this to any commuter.",
+  "stops": [
+    {"id": "cbd-rank",      "name": "Durban CBD Rank",        "kind": "rank", "lat": -29.8587, "lon": 31.0218},
+    {"id": "montclair",     "name": "Montclair Rank",         "kind": "rank", "lat": -29.9170, "lon": 30.9440},
+    {"id": "woodlands",     "name": "Woodlands Rank",         "kind": "rank", "lat": -29.9290, "lon": 30.9560},
+    {"id": "woodhaven",     "name": "Woodhaven Rank",         "kind": "rank", "lat": -29.9220, "lon": 30.9390},
+    {"id": "yellowwood",    "name": "Yellowwood Park Rank",   "kind": "rank", "lat": -29.9400, "lon": 30.9350},
+    {"id": "stop-a",        "name": "Demo Stop A",            "kind": "stop", "lat": -29.9000, "lon": 30.9620},
+    {"id": "stop-b",        "name": "Demo Stop B",            "kind": "stop", "lat": -29.8850, "lon": 30.9850},
+    {"id": "stop-c",        "name": "Demo Stop C",            "kind": "stop", "lat": -29.8700, "lon": 31.0050}
+  ],
+  "routes": [
+    {"id": "mtc-cbd", "name": "Montclair - Durban CBD",
+     "association": "DEMO", "fare_zar": 18, "last_verified": null, "hand_signal": null,
+     "stops": ["montclair", "stop-a", "stop-b", "stop-c", "cbd-rank"]},
+    {"id": "yp-mtc", "name": "Yellowwood Park - Montclair",
+     "association": "DEMO", "fare_zar": 12, "last_verified": null, "hand_signal": null,
+     "stops": ["yellowwood", "woodhaven", "montclair"]},
+    {"id": "wl-mtc", "name": "Woodlands - Montclair",
+     "association": "DEMO", "fare_zar": 10, "last_verified": null, "hand_signal": null,
+     "stops": ["woodlands", "montclair"]},
+    {"id": "wl-cbd", "name": "Woodlands - Durban CBD",
+     "association": "DEMO", "fare_zar": 20, "last_verified": null, "hand_signal": null,
+     "stops": ["woodlands", "stop-b", "stop-c", "cbd-rank"]}
+  ]
+}
