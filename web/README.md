@@ -5,11 +5,11 @@ Without a key it shows a simple drawing instead of Google Maps.
 Refresh the trips from the backend:  python scripts/export_web_data.py data/regions/durban-south-demo.json web/data.json
 
 ## Design rules (keep these when you change things)
-- One green route. Alternatives are faint blue with a "+N min" bubble on the line. Tap either to switch.
+- One green route. Alternatives are faint with a "Via <rank>" bubble on the line. No travel times anywhere. Tap either to switch.
 - Every taxi rank is a named badge on the map. Plain stops are small grey dots.
 - Walking = thin dashed line with an arrowhead. No distances are shown.
 - Icons first, words second. The whole trip is one row of icons.
-- Go mode: one big instruction at a time, arrival time, and a report button (taxi queue, full, road blocked, no taxis).
+- Go mode: one big instruction at a time, step and stops left, and a report button (taxi queue, full, road blocked, no taxis).
 - Ads: one small banner, 3 seconds, only in Go mode. Never over the route.
 
 ## Where the money and the data come from (build toward this)

@@ -35,12 +35,11 @@ def slim(j):
     legs = []
     for l in j["legs"]:
         if l["type"] == "walk":
-            legs.append({"t": "walk", "m": l["metres"], "min": round(l["minutes"]), "geom": l["geometry"], "to": P1(l["to"])})
+            legs.append({"t": "walk", "m": l["metres"], "geom": l["geometry"], "to": P1(l["to"])})
         else:
-            legs.append({"t": "ride", "route": l["route_id"], "toward": l["toward"], "min": round(l["minutes"]), "wait": round(l["wait_minutes"]),
+            legs.append({"t": "ride", "route": l["route_id"], "toward": l["toward"],
                          "stops": len(l["via_stops"]) + 1, "geom": l["geometry"], "board": P1(l["board"]), "alight": P1(l["alight"])})
-    s = j["summary"]
-    return {"total": round(s["total_minutes"]), "changes": s["transfers"], "legs": legs}
+    return {"changes": j["summary"]["transfers"], "legs": legs}   # no minutes: the app informs routes, not travel time
 
 out = {"region": P["region"], "stops": [{"id": s.id, "name": s.name, "kind": s.kind, "lat": s.lat, "lon": s.lon, "transfer": s.id in g.transfer_ids} for s in S.values()],
        "routes": [{"id": r["id"], "name": r["name"], "coords": g.geo[r["id"]].coords} for r in P["routes"]],

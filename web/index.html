@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Hamba nami</title>
-<meta name="claude:search" content="Hamba nami: a Waze-style taxi commuter navigation app prototype in South African flag colours. Full-screen map with taxi ranks marked by name badges, one green route with faint blue alternatives that show how many minutes more they take, a thin dashed walking line to the road, a bottom sheet with the whole trip as icons, and a Go mode with one big instruction, arrival time and a report button. Placeholder data. Resembles Waze or a transit planner.">
+<meta name="claude:search" content="Hamba nami: a Waze-style taxi commuter navigation app prototype in South African flag colours. Full-screen map with taxi ranks marked by name badges, one green route with faint alternatives labelled by the rank where you change, a thin dashed walking line to the road, a bottom sheet with the whole trip as icons, and a Go mode with one big instruction, steps and stops left, and a report button. No travel times are shown. Placeholder data. Resembles Waze or a transit planner.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-view="home">
@@ -20,7 +20,7 @@
   </div>
   <button id="swap" aria-label="Swap"><svg class="ic"><use href="#i-swap"/></svg></button>
 </div>
-<div id="prefs"><label class="pref"><select id="pref" aria-label="Prefer"><option value="fast">Fastest</option><option value="change">Fewest changes</option><option value="walk">Least walking</option></select></label><span id="demo">DEMO DATA</span></div>
+<div id="prefs"><label class="pref"><select id="pref" aria-label="Prefer"><option value="change">Fewest changes</option><option value="walk">Least walking</option><option value="stops">Fewest stops</option></select></label><span id="demo">DEMO DATA</span></div>
 <div id="notice" hidden></div>
 <button id="recenter" aria-label="Show whole trip"><svg class="ic"><use href="#i-fit"/></svg></button>
 
@@ -35,7 +35,7 @@
 
   <div id="home">
     <div id="suggest" class="card">
-      <div class="sg"><span class="sgi"><svg class="ic"><use href="#i-work"/></svg></span><div><b>Heading to work?</b><div class="sub"><span id="sg-min"></span> min &middot; <span id="sg-eta"></span></div></div></div>
+      <div class="sg"><span class="sgi"><svg class="ic"><use href="#i-work"/></svg></span><div><b>Heading to work?</b><div class="sub" id="sg-route"></div></div></div>
       <div class="two"><button id="sg-no" class="btn ghost">No</button><button id="sg-go" class="btn solid">Take a taxi</button></div>
     </div>
     <button id="pill" class="pill"><svg class="ic"><use href="#i-search"/></svg><span>Where to?</span><svg class="ic mic"><use href="#i-mic"/></svg></button>
@@ -45,18 +45,17 @@
   </div>
 
   <div id="plan">
-    <div class="rt"><b id="total">0</b><small>min</small><span id="eta"></span></div>
+    <div class="rt"><b id="total">0</b><small id="total-unit">taxis</small><span id="count"></span></div>
     <div id="via"></div>
     <div id="tag"></div>
     <div id="strip"></div>
-    <div class="two"><button id="later" class="btn ghost">Leave later</button><button id="go" class="btn solid">Go now</button></div>
+    <div class="two"><button id="share" class="btn ghost"><svg class="ic" style="display:inline-block;vertical-align:-3px;margin-right:6px"><use href="#i-share"/></svg>Share route</button><button id="go" class="btn solid">Go now</button></div>
     <div id="alts"></div>
   </div>
 
   <div id="nav">
     <button class="rnd dark" id="end" aria-label="Stop"><svg class="ic"><use href="#i-close"/></svg></button>
-    <div class="navinfo"><b id="nav-eta">--:--</b><span id="nav-rem"></span></div>
-    <button class="rnd dark" id="share" aria-label="Share arrival time"><svg class="ic"><use href="#i-share"/></svg></button>
+    <div class="navinfo"><b id="nav-step">Step 1</b><span id="nav-rem"></span></div>
     <button class="rnd warn" id="report" aria-label="Report"><svg class="ic"><use href="#i-report"/></svg></button>
     <button class="go" id="next" aria-label="Next"><svg class="ic"><use href="#i-go"/></svg></button>
   </div>

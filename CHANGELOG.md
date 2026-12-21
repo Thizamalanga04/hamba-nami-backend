@@ -1,3 +1,6 @@
+## v0.10.0 - 2026-12-21
+- Routes, not time: remove all travel times, arrival clocks, minutes and Fastest; show taxis, stops and change ranks instead; Leave later becomes Share route (sends the directions); Go mode shows step and stops left
+
 ## v0.9.0 - 2026-12-21
 - Fix green route ranks, stale trip when start = destination, walk-to-rank wording; add Leave later (+10 min steps), share arrival time, Esc key, remember start point, small-phone Go bar
 

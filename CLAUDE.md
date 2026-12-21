@@ -12,9 +12,10 @@ Owner: solo, beginner developer on a MacBook, under 10 hrs/week, budget under R5
 - `tests/` pytest suite. Must stay green.
 
 ## Design rules (owner-specified, do not drop)
-- Waze-like flow: home card ("Heading to work?"), "Where to?" search, route preview with minutes bubbles ("Best" tag), Leave later / Go now, Go mode with one big instruction. Own look, no Waze branding or assets.
+- Waze-like flow: home card ("Heading to work?"), "Where to?" search, route preview with route bubbles ("Best" tag, "Via <change rank>"), Share route / Go now, Go mode with one big instruction. Own look, no Waze branding or assets.
 - Dark map; SA flag colours as accents (flag bar, green route, gold change marker, red destination flag).
 - One bright route colour; alternatives fainter grey and tappable. Every rank is a named badge. Walking = thin dashed line with arrow, no distances.
+- Routes, not time: never show travel times, minutes, arrival/leave times or "fastest" anywhere in the app (owner decision, v0.10). The planner may use time internally to pick sensible routes.
 - Icons before words. No fares or probabilities shown. One small ad banner, ~3 s, only while riding.
 - Never store permit holder names or ID numbers. Location data anonymous and consent-based. Never commit `web/config.js` or keys.
 

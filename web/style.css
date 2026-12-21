@@ -88,7 +88,7 @@ body[data-view=home] #sheet{padding-top:14px;max-height:47vh}
 .rt{display:flex;align-items:baseline;gap:6px;margin-top:2px}
 .rt b{font-size:44px;font-weight:800;letter-spacing:-.03em;line-height:1}
 .rt small{font-size:19px;font-weight:700}
-#eta{margin-left:auto;font-size:15px;color:var(--mute)}
+#count{margin-left:auto;font-size:15px;color:var(--mute)}
 #via{font-size:16px;font-weight:600;margin-top:6px}
 #tag{font-size:14px;color:var(--route);font-weight:600;margin:2px 0 12px}
 .strip{display:flex;align-items:flex-start}
@@ -120,7 +120,7 @@ body[data-view=home] #sheet{padding-top:14px;max-height:47vh}
 .rnd{width:50px;height:50px;flex:none;border-radius:50%;border:0;font-size:24px;display:grid;place-items:center;cursor:pointer}
 .rnd.dark{background:var(--card2);color:#fff}.rnd.warn{background:var(--gold);color:#000}
 #nav{display:flex;align-items:center;gap:10px;padding:12px 0 4px}
-.navinfo{flex:1;min-width:0}.navinfo b{display:block;font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1}
+.navinfo{flex:1;min-width:0}.navinfo b{display:block;font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1}
 .navinfo span{font-size:13px;color:var(--mute)}
 body[data-view=ride] #home,body[data-view=ride] #plan,body[data-view=home] #plan,body[data-view=preview] #home,body[data-view=preview] #nav,body[data-view=home] #nav{display:none}
 body[data-view=ride] #nav{display:flex}
