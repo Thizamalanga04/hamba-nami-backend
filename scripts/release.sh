@@ -27,7 +27,7 @@ echo "4/5 Commit and push"
 grep -qx 'web/config.js' .gitignore 2>/dev/null || echo 'web/config.js' >> .gitignore
 git add -A
 git reset -q web/config.js 2>/dev/null || true
-git commit -m "v$NEW: $MSG"
+git commit -m "v$NEW: $MSG" ${COMMIT_TRAILER:+-m "$COMMIT_TRAILER"}
 git tag "v$NEW"
 git push && git push --tags
 

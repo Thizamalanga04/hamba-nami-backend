@@ -164,7 +164,7 @@ const plans = () => {
 const journey = () => { const p = plans(); return p && p[Math.min(S.sel, p.length - 1)]; };
 const rides = j => j.legs.filter(l => l.t === 'ride');
 const walkOf = j => j.legs.find(l => l.t === 'walk' && l.m >= 15);
-const clock = min => new Date(Date.now() + min * 60000).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit', hour12: false });
+const clock = min => new Date(Date.now() + (min + (S.delay || 0)) * 60000).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit', hour12: false });
 const km = (a, b) => { const R = Math.PI / 180, dx = (b.lon - a.lon) * Math.cos(a.lat * R), dy = b.lat - a.lat; return Math.hypot(dx, dy) * 111.2; };
 const here = () => D.origins[S.from];
 const viaOf = j => { const r = rides(j); return (r.length > 1 ? 'Via ' + r.slice(0, -1).map(l => short(l.alight.name)).join(', ') : 'Direct taxi') + (j.changes ? ' \u00b7 ' + j.changes + (j.changes === 1 ? ' change' : ' changes') : ''); };
@@ -184,7 +184,7 @@ function stripHTML(j, mini) {
 
 function stepsOf(j) {
   const out = [], w = walkOf(j), r = rides(j), o = D.origins[S.from], d = D.dests[S.to];
-  if (w) out.push({ ic: 'walk', big: 'Walk to the road', sub: w.min + ' min', min: w.min, pts: [[o.lat, o.lon], [w.to.lat, w.to.lon]] });
+  if (w) out.push({ ic: 'walk', big: w.to.kind === 'rank' ? 'Walk to ' + w.to.name : 'Walk to the road', sub: w.min + ' min', min: w.min, pts: [[o.lat, o.lon], [w.to.lat, w.to.lon]] });
   r.forEach((l, i) => {
     out.push({ ic: 'taxi', big: '\u2192 ' + l.alight.name, sub: l.stops + (l.stops === 1 ? ' stop' : ' stops'), min: l.wait + l.min, pts: l.geom.map(q => [q[1], q[0]]) });
     if (i < r.length - 1) out.push({ ic: 'change', big: 'Change taxi', sub: l.alight.name, min: 0, pts: [[l.alight.lat, l.alight.lon]] });
@@ -276,11 +276,11 @@ function render() {
   map.fit(S.step >= 0 ? stepsOf(j)[S.step].pts : pts.concat(near)); map.draw();
 
   $('from').value = S.from; $('toName').textContent = d.label;
-  $('total').textContent = j.total; $('eta').textContent = 'Arrive ' + clock(j.total);
+  $('total').textContent = j.total; $('eta').textContent = (S.delay ? 'Leave ' + clock(0) + ' \u00b7 ' : '') + 'Arrive ' + clock(j.total);
   $('via').textContent = viaOf(j); $('tag').textContent = tagOf(j, all);
   $('strip').innerHTML = stripHTML(j, false);
-  $('alts').innerHTML = p.map((x, i) => `<div class="alt ${i === sel ? 'sel' : ''}" data-i="${i}"><div class="t">${x.total}<small>min</small></div><div class="d"><div class="v">${viaOf(x)}</div><div class="g">${tagOf(x, all)}${i !== sel && x.total !== best ? (tagOf(x, all) ? ' \u00b7 ' : '') + '+' + (x.total - best) + ' min' : ''}</div>${stripHTML(x, true)}</div></div>`).join('');
-  $('alts').querySelectorAll('.alt').forEach(a => a.onclick = () => { S.sel = +a.dataset.i; render(); });
+  $('alts').innerHTML = p.map((x, i) => `<div class="alt ${i === sel ? 'sel' : ''}" data-i="${i}" role="button" tabindex="0" aria-pressed="${i === sel}"><div class="t">${x.total}<small>min</small></div><div class="d"><div class="v">${viaOf(x)}</div><div class="g">${tagOf(x, all)}${i !== sel && x.total !== best ? (tagOf(x, all) ? ' \u00b7 ' : '') + '+' + (x.total - best) + ' min' : ''}</div>${stripHTML(x, true)}</div></div>`).join('');
+  $('alts').querySelectorAll('.alt').forEach(a => { a.onclick = () => { S.sel = +a.dataset.i; render(); }; a.onkeydown = e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), a.click()); });
 }
 
 /* ================= Go mode (simulated: no GPS yet) + ad slot + reports ================= */
@@ -301,14 +301,24 @@ function paintStep() {
   render();
 }
 function setViewQuiet(v) { S.view = v; document.body.dataset.view = v; $('search').hidden = true; $('instr').hidden = v !== 'ride'; }
-function startRide() { S.step = 0; paintStep(); }
+function startRide() { S.step = 0; S.delay = 0; $('later').textContent = 'Leave later'; paintStep(); }
 function nextStep() { const st = stepsOf(journey()); if (S.step >= st.length - 1) return endRide(); S.step++; if (S.step === 1) setTimeout(showAd, 1500); paintStep(); }
+function shareTrip() {
+  const st = stepsOf(journey()), rem = st.slice(S.step).reduce((a, x) => a + x.min, 0);
+  const text = 'On my way by taxi to ' + D.dests[S.to].label + ', arriving about ' + clock(rem) + ' (Hamba nami)';
+  if (navigator.share) navigator.share({ text }).catch(() => {});
+  else window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+}
 function endRide() { S.step = -1; setView('preview'); }
 function report(kind) {
   let n = 0; try { const c = JSON.parse(localStorage.getItem('hn-reports') || '{}'); c[kind] = (c[kind] || 0) + 1; localStorage.setItem('hn-reports', JSON.stringify(c)); n = c[kind]; } catch (e) {}
   $('reports').hidden = true; toast('Thanks. Saved on this phone only (demo)' + (n > 1 ? ' \u00b7 ' + n : ''));
 }
 
+function save() { try { localStorage.setItem('hn-prefs', JSON.stringify({ from: S.from, pref: S.pref })); } catch (e) {} }
+function restore() { try { const p = JSON.parse(localStorage.getItem('hn-prefs') || '{}');
+  if (D.origins[p.from]) S.from = $('from').value = p.from; if (['fast', 'change', 'walk'].includes(p.pref)) S.pref = $('pref').value = p.pref;
+  if (!D.plans[key()]) S.to = Object.keys(D.dests).find(d => D.plans[S.from + '|' + d]) || S.to; } catch (e) {} }
 async function main() {
   const inline = $('inline-data').textContent.trim();
   D = inline ? JSON.parse(inline) : window.HAMBA_DATA || await (await fetch('data.json')).json();
@@ -326,16 +336,19 @@ async function main() {
   $('back').onclick = () => setView('home');
   $('sg-no').onclick = () => { S.dismissed = true; $('suggest').hidden = true; };
   $('sg-go').onclick = () => pick('cbd-rank');
-  $('from').onchange = () => { S.from = $('from').value; if (S.from === S.to) S.to = 'cbd-rank'; S.sel = 0; render(); };
-  $('pref').onchange = () => { S.pref = $('pref').value; S.sel = 0; render(); };
+  $('from').onchange = () => { S.from = $('from').value; if (!D.plans[key()]) S.to = Object.keys(D.dests).find(d => D.plans[S.from + '|' + d]) || S.to; S.sel = 0; save(); render(); };
+  $('pref').onchange = () => { S.pref = $('pref').value; S.sel = 0; save(); render(); };
   $('swap').onclick = () => { if (D.dests[S.from] && D.origins[S.to]) { [S.from, S.to] = [S.to, S.from]; S.sel = 0; render(); } else toast('Start from a rank to swap'); };
   $('grip').onclick = () => { $('sheet').classList.toggle('peek'); setTimeout(render, 30); };
   $('recenter').onclick = () => { const k = S.step; S.step = -1; render(); S.step = k; };
-  $('go').onclick = startRide; $('later').onclick = () => toast('Leave-later reminders come with accounts'); $('next').onclick = nextStep; $('end').onclick = endRide;
-  $('report').onclick = () => { $('reports').hidden = !$('reports').hidden; };
+  $('go').onclick = startRide; $('later').onclick = () => { S.delay = ((S.delay || 0) + 10) % 40; $('later').textContent = S.delay ? 'Leave in ' + S.delay + ' min' : 'Leave later'; render(); }; $('next').onclick = nextStep; $('end').onclick = endRide;
+  $('share').onclick = shareTrip; $('report').onclick = () => { $('reports').hidden = !$('reports').hidden; };
   $('reports').querySelectorAll('button').forEach(b => b.onclick = () => report(b.dataset.r));
   $('adx').onclick = () => { clearTimeout(adTimer); $('banner').classList.remove('show'); };
+  addEventListener('keydown', e => { if (e.key !== 'Escape') return;
+    if (!$('reports').hidden) $('reports').hidden = true; else if (S.view === 'search') setView(S.back); else if (S.view === 'preview') setView('home'); });
   addEventListener('resize', () => map.name === 'schematic' && render());
+  restore();
   const m = location.hash.match(/view=(\w+)/); // test hook: #view=preview
   if (m && m[1] === 'preview') { S.view = 'preview'; document.body.dataset.view = 'preview'; $('sheet').classList.add('peek'); }
   render();

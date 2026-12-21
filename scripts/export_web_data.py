@@ -29,7 +29,7 @@ origins = {
     "cbd-rank": ("Durban CBD Rank", (S["cbd-rank"].lat, S["cbd-rank"].lon)),
 }
 dests = {k: (S[k].name, (S[k].lat, S[k].lon)) for k in ["cbd-rank", "montclair", "woodlands", "woodhaven", "yellowwood"]}
-P1 = lambda p: {"lat": round(p["lat"], 6), "lon": round(p["lon"], 6), "name": p["name"], "kind": p.get("kind")}
+P1 = lambda p: {"id": p.get("id"), "lat": round(p["lat"], 6), "lon": round(p["lon"], 6), "name": p["name"], "kind": p.get("kind")}
 
 def slim(j):
     legs = []

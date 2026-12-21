@@ -117,9 +117,9 @@ body[data-view=home] #sheet{padding-top:14px;max-height:47vh}
 
 /* ride mode bar */
 .go{width:76px;height:76px;flex:none;border-radius:50%;border:0;background:var(--route);color:#04150d;font-size:38px;display:grid;place-items:center;cursor:pointer}
-.rnd{width:54px;height:54px;flex:none;border-radius:50%;border:0;font-size:24px;display:grid;place-items:center;cursor:pointer}
+.rnd{width:50px;height:50px;flex:none;border-radius:50%;border:0;font-size:24px;display:grid;place-items:center;cursor:pointer}
 .rnd.dark{background:var(--card2);color:#fff}.rnd.warn{background:var(--gold);color:#000}
-#nav{display:flex;align-items:center;gap:12px;padding:12px 0 4px}
+#nav{display:flex;align-items:center;gap:10px;padding:12px 0 4px}
 .navinfo{flex:1;min-width:0}.navinfo b{display:block;font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1}
 .navinfo span{font-size:13px;color:var(--mute)}
 body[data-view=ride] #home,body[data-view=ride] #plan,body[data-view=home] #plan,body[data-view=preview] #home,body[data-view=preview] #nav,body[data-view=home] #nav{display:none}
@@ -178,3 +178,4 @@ body[data-view=ride] #top,body[data-view=ride] #prefs{display:none}
   .rt b{font-size:38px}
 }
 #osm{position:fixed;right:6px;top:9px;font:10px system-ui;color:#9aa3b2;background:rgba(0,0,0,.45);padding:1px 5px;border-radius:6px;z-index:25;pointer-events:none}
+@media (max-width:380px){ #nav{gap:8px} .rnd{width:46px;height:46px;font-size:21px} .go{width:64px;height:64px;font-size:32px} .navinfo b{font-size:26px} }

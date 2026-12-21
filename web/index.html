@@ -56,6 +56,7 @@
   <div id="nav">
     <button class="rnd dark" id="end" aria-label="Stop"><svg class="ic"><use href="#i-close"/></svg></button>
     <div class="navinfo"><b id="nav-eta">--:--</b><span id="nav-rem"></span></div>
+    <button class="rnd dark" id="share" aria-label="Share arrival time"><svg class="ic"><use href="#i-share"/></svg></button>
     <button class="rnd warn" id="report" aria-label="Report"><svg class="ic"><use href="#i-report"/></svg></button>
     <button class="go" id="next" aria-label="Next"><svg class="ic"><use href="#i-go"/></svg></button>
   </div>
@@ -73,7 +74,7 @@
   <button data-r="blocked"><svg class="ic"><use href="#i-report"/></svg><span>Road blocked</span></button>
   <button data-r="none"><svg class="ic"><use href="#i-clock"/></svg><span>No taxis</span></button>
 </div>
-<div id="toast" hidden></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
 <div id="osm">&copy; OpenStreetMap contributors</div>
 <div id="banner" role="status"><b>AD</b><span id="adtext"></span><button id="adx" aria-label="Close">&times;</button></div>
 
@@ -101,6 +102,7 @@
     <symbol id="i-hist" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6zM9 8V6.5a3 3 0 0 1 6 0V8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></symbol>
     <symbol id="i-med" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.6" fill="currentColor"/><circle cx="6" cy="12" r="2.6" fill="currentColor"/><circle cx="18" cy="18.5" r="2.6" fill="currentColor"/><path d="M8.3 10.8l7.4-4M8.3 13.2l7.4 4" stroke="currentColor" stroke-width="2.2"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor" opacity=".35"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" stroke="#000" stroke-width="2.2" stroke-linecap="round"/></symbol>
   </defs>
 </svg>
