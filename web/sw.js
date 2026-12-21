@@ -1,8 +1,8 @@
 /* Hamba nami offline helper. Keeps the app, map tiles and fonts on the phone so it opens fast and works with weak signal.
    VERSION is set by scripts/release.sh; a new version clears the old copies. */
-const VERSION = '0.11.1';
+const VERSION = '0.12.0';
 const CACHE = 'hamba-nami-' + VERSION;
-const SHELL = ['./', 'style.css', 'js/app.js', 'js/planner.js', 'js/search.js', 'js/mapstyle.js', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css',
+const SHELL = ['./', 'style.css', 'js/app.js', 'js/planner.js', 'js/walk.js', 'js/search.js', 'js/mapstyle.js', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css',
   'data/network.json', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 self.addEventListener('install', e => {
@@ -12,8 +12,9 @@ self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('hamba-nami-') && k !== CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
-// tiles, fonts, icons and the map engine rarely change: phone copy first. Everything else: fresh copy first, phone copy when offline.
-const STATIC = /\/(tiles|fonts|vendor|icons)\//;
+// tiles, fonts, icons, street squares and the map engine only change with a new version: phone copy first.
+// Everything else: fresh copy first, phone copy when offline.
+const STATIC = /\/(tiles|fonts|vendor|icons|data\/walk)\//;
 self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.endsWith('/config.js')) return;

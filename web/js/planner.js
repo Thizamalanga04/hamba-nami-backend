@@ -2,7 +2,9 @@
    Input: the taxi network (web/data/network.json), a start point and an end point.
    Output: up to 3 ways to get there with taxis: walk to a road a taxi line uses, ride, maybe change once, walk.
    Taxi lines are one-directional (a line from A to B and a separate one from B to A).
-   It never deals in time: options are ranked by changes, walking and ride length (all internal, never shown). */
+   It never deals in time: options are ranked by changes, walking and ride length (all internal, never shown).
+   With a walker (web/js/walk.js) walking is measured along real streets and each walk gets its street path (leg.geom);
+   without one it falls back to straight lines. */
 (function (root) {
   'use strict';
   const LAT0 = -29.9, KX = 111320 * Math.cos(LAT0 * Math.PI / 180), KY = 110540;
@@ -10,6 +12,8 @@
   const CHANGE_MAX = 250;       // furthest walk between two taxi lines at a change
   const MIN_RIDE = 300;         // shorter than this is not worth a taxi
   const WALK_ONLY = 700;        // closer than this: just walk
+  const STREET = 1.25;          // walking along streets is about this much longer than a straight line (used for the on-foot limits)
+  const STOP_STEP = 40;         // with a walker, places to stand are tried every 40 m along a taxi line
   const xy = p => [p[0] * KX, p[1] * KY];                 // [lon, lat] -> local metres
   const ll = q => [q[0] / KX, q[1] / KY];
   const dist = (a, b) => Math.hypot((a[0] - b[0]) * KX, (a[1] - b[1]) * KY);
@@ -20,7 +24,9 @@
       for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
       const ns = new Uint8Array(Math.max(0, P.length - 1));          // 1 = freeway piece: no getting on or off here
       (L.nostop || []).forEach(([a, b]) => ns.fill(1, a, b));
-      return Object.assign({}, L, { P, cum, ns, canStop: ns.some(x => !x), length: cum[cum.length - 1] });
+      const out = Object.assign({}, L, { P, cum, ns, canStop: ns.some(x => !x), length: cum[cum.length - 1] });
+      out.stops = sample(out, STOP_STEP);
+      return out;
     });
     const byId = {}; lines.forEach(L => { byId[L.id] = L; });
     // where lines meet: sample every 50 m, match against other lines' samples in a 250 m grid
@@ -96,22 +102,37 @@
       boardRoad: a.road || roadAt(L, a.i), alightRoad: b.road || roadAt(L, b.i), s0: a.s, s1: b.s, len: b.s - a.s,
       geom: slice(L, a.s, b.s), via: viaRoads(L, a.s, b.s), atHubFrom: a.s < 30 && L.from, atHubTo: L.length - b.s < 30 && L.to };
   }
-  const walkLeg = (from, to) => ({ t: 'walk', from, to, len: dist(from, to) });
+  const walkLeg = (from, to, len) => ({ t: 'walk', from, to, len: len == null ? dist(from, to) : len });
 
-  function plan(G, O, T, pref) {
-    const opts = [], direct = dist(O, T);
-    if (direct <= WALK_ONLY) opts.push({ legs: [walkLeg(O, T)], changes: 0, walk: direct, ride: 0, walkOnly: true });
+  /* where to stand on line L to walk the least from p along the streets (R = walker.reach(p)) */
+  function nearestWalk(L, p, R, cap) {
+    const q = xy(p); let best = null;
+    for (const st of L.stops) {
+      if (Math.hypot(st.q[0] - q[0], st.q[1] - q[1]) > cap) continue;          // a street walk is never shorter than the straight line
+      const d = R.to(ll(st.q));
+      if (d <= cap && (!best || d < best.d)) best = { d, s: st.s, q: st.q };
+    }
+    if (!best) { const n = nearest(L, p); n.d = Infinity; return n; }           // nowhere on this line within walking distance
+    best.i = idxAt(L, best.s); best.p = ll(best.q); best.road = roadAt(L, best.i);
+    return best;
+  }
+
+  function plan(G, O, T, pref, W) {
+    const RO = W && W.reach(O, WALK_MAX * STREET), RT = W && W.reach(T, WALK_MAX * STREET);
+    const onFoot = !!(RO && RO.ok && RT && RT.ok), CAP = onFoot ? WALK_MAX * STREET : WALK_MAX;
+    const opts = [], direct = onFoot ? RO.to(T) : dist(O, T);
+    if (direct <= (onFoot ? WALK_ONLY * STREET : WALK_ONLY)) opts.push({ legs: [walkLeg(O, T, direct)], changes: 0, walk: direct, ride: 0, walkOnly: true });
     const nO = {}, nT = {};
-    G.lines.forEach(L => { nO[L.id] = nearest(L, O); nT[L.id] = nearest(L, T); });
+    G.lines.forEach(L => { nO[L.id] = onFoot ? nearestWalk(L, O, RO, CAP) : nearest(L, O); nT[L.id] = onFoot ? nearestWalk(L, T, RT, CAP) : nearest(L, T); });
     G.lines.forEach(L => {                                                       // one taxi
       const a = nO[L.id], b = nT[L.id];
-      if (a.d <= WALK_MAX && b.d <= WALK_MAX && b.s - a.s >= MIN_RIDE)
-        opts.push(mk([walkLeg(O, a.p), rideLeg(L, a, b), walkLeg(b.p, T)]));
+      if (a.d <= CAP && b.d <= CAP && b.s - a.s >= MIN_RIDE)
+        opts.push(mk([walkLeg(O, a.p, onFoot ? a.d : null), rideLeg(L, a, b), walkLeg(b.p, T, onFoot ? b.d : null)]));
     });
     G.lines.forEach(L1 => {                                                      // two taxis, one change
-      const a = nO[L1.id]; if (a.d > WALK_MAX) return;
+      const a = nO[L1.id]; if (a.d > CAP) return;
       G.lines.forEach(L2 => {
-        const b = nT[L2.id]; if (L2 === L1 || b.d > WALK_MAX) return;
+        const b = nT[L2.id]; if (L2 === L1 || b.d > CAP) return;
         const m = G.meet[L1.id + '|' + L2.id]; if (!m) return;
         let best = null;
         for (const c of m) {
@@ -122,9 +143,9 @@
         if (!best) return;
         const c = best.c, x1 = { s: c.s1, p: ll(c.q1), i: idxAt(L1, c.s1) }, x2 = { s: c.s2, p: ll(c.q2), i: idxAt(L2, c.s2) };
         x1.road = roadAt(L1, x1.i); x2.road = roadAt(L2, x2.i);
-        const legs = [walkLeg(O, a.p), rideLeg(L1, a, x1)];
+        const legs = [walkLeg(O, a.p, onFoot ? a.d : null), rideLeg(L1, a, x1)];
         if (c.d > 25) legs.push(walkLeg(x1.p, x2.p));
-        legs.push(rideLeg(L2, x2, b), walkLeg(b.p, T));
+        legs.push(rideLeg(L2, x2, b), walkLeg(b.p, T, onFoot ? b.d : null));
         opts.push(mk(legs));
       });
     });
@@ -147,7 +168,14 @@
       });
       groups.set(k, keep);
     });
-    return [...groups.values()].sort((x, y) => score(x, pref) - score(y, pref)).slice(0, 3);
+    const best = [...groups.values()].sort((x, y) => score(x, pref) - score(y, pref)).slice(0, 3);
+    if (onFoot) best.forEach(o => o.legs.forEach((l, i) => {                    // street paths for the walks at the start and the end
+      if (l.t !== 'walk' || l.geom) return;
+      if (i === 0) l.geom = RO.path(l.to);
+      else if (i === o.legs.length - 1) { const g = RT.path(l.from); if (g) l.geom = g.reverse(); }
+      if (!l.geom) delete l.geom;
+    }));
+    return best;
   }
   const idxAt = (L, s) => { let i = 1; while (i < L.cum.length - 1 && L.cum[i] < s) i++; return i - 1; };
   function mk(legs) {
@@ -176,6 +204,6 @@
     return [...out.values()].sort((x, y) => x.d - y.d);
   }
 
-  const api = { prepare, plan, nearby, nearest, dist, slice, WALK_MAX };
+  const api = { prepare, plan, nearby, nearest, dist, slice, WALK_MAX, STREET };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HNPlanner = api;
 })(this);

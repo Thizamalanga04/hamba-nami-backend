@@ -10,6 +10,8 @@ const GREEN = '#22c98a', BLUE = '#3b82f6';
 const BBOX = [30.84, -30.0, 31.07, -29.82];
 const DEFAULT_START = { name: 'Kenyon Howden Road, Woodlands', p: [30.9575, -29.9235], kind: 'demo' };
 const P = window.HNPlanner, SR = window.HNSearch;
+// walking along real streets: the street data comes in ~2 km squares, fetched only around a trip (see js/walk.js)
+const WK = window.HNWalk ? window.HNWalk.create(f => fetch('data/walk/' + f).then(r => { if (!r.ok) throw new Error('walk ' + r.status); return r.json(); })) : null;
 const icon = (id, cls = '') => `<svg class="ic ${cls}"><use href="#i-${id}"/></svg>`;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const short = n => (n || '').replace(/ \((Warwick ranks)\)$/, '').replace(/ Taxi Rank$/, '').replace(/ pick-up$/, '');
@@ -89,8 +91,10 @@ function addOverlays() {
   add({ id: 'alt-line', type: 'line', source: 'alt', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#9aa3b2', 'line-opacity': .6, 'line-width': w(4, 10) } }, firstLabel);
   add({ id: 'route-case', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#06281b', 'line-width': w(8, 17) } }, firstLabel);
   add({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': GREEN, 'line-width': w(5, 11) } }, firstLabel);
-  add({ id: 'walk-case', type: 'line', source: 'walk', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#000', 'line-opacity': .45, 'line-width': w(4, 7) } });
-  add({ id: 'walk-line', type: 'line', source: 'walk', paint: { 'line-color': '#fff', 'line-width': w(2, 3.5), 'line-dasharray': [1.6, 1.6] } });
+  // walking: the streets you walk along light up (under the taxi route and street names), white dashes on top
+  const sw = ['interpolate', ['exponential', 1.6], ['zoom'], 12, 2.5, 14, 4.5, 16, 8, 18, 15];
+  add({ id: 'walk-case', type: 'line', source: 'walk', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#5a6579', 'line-width': sw } }, 'route-case');
+  add({ id: 'walk-line', type: 'line', source: 'walk', layout: { 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': w(2.2, 3.6), 'line-dasharray': [1.3, 1.5] } });
   add({ id: 'route-arrows', type: 'symbol', source: 'route', minzoom: 12, layout: { 'symbol-placement': 'line', 'symbol-spacing': 70, 'icon-image': 'chev', 'icon-size': w(.5, .8), 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map' }, paint: { 'icon-opacity': .9 } });
   add({ id: 'walk-arrows', type: 'symbol', source: 'walk', minzoom: 13, layout: { 'symbol-placement': 'line', 'symbol-spacing': 60, 'icon-image': 'chev', 'icon-size': .55, 'icon-allow-overlap': true, 'icon-rotation-alignment': 'map' } });
   add({ id: 'rank-dot', type: 'circle', source: 'ranks', minzoom: 11, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3, 16, 6], 'circle-color': '#0f1318', 'circle-stroke-color': '#e8c35a', 'circle-stroke-width': 2.5 } });
@@ -351,11 +355,29 @@ function placeName(p) {
 }
 
 /* ---------------- planning + preview ---------------- */
+let planSeq = 0;
 function plan() {
-  const O = origin();
-  S.opts = O && S.to ? P.plan(G, O.p, S.to.p, S.pref) : [];
-  S.sel = Math.min(S.sel, Math.max(0, S.opts.length - 1));
-  if (S.view === 'preview') renderPlan();
+  const O = origin(), to = S.to, seq = ++planSeq, pref = S.pref;
+  const show = opts => {
+    if (seq !== planSeq) return;                         // the trip changed while we were working: drop this answer
+    S.planning = false; S.opts = opts;
+    S.sel = Math.min(S.sel, Math.max(0, S.opts.length - 1));
+    if (S.view === 'preview') renderPlan();
+  };
+  const straight = () => show(O && to ? P.plan(G, O.p, to.p, pref) : []);
+  if (!WK || !O || !to) return straight();
+  // fetch the streets around the start and the end, plan with walks along them, then the streets at any change of taxi
+  S.planning = true; S.opts = [];
+  setTimeout(() => { if (seq === planSeq && S.planning && S.view === 'preview') renderPlan(); }, 150);
+  const wait = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('slow')), ms))]);
+  wait(WK.ensure([O.p, to.p], 1600), 8000).then(() => {
+    if (seq !== planSeq) return;
+    const opts = P.plan(G, O.p, to.p, pref, WK), mid = [];
+    opts.forEach(o => o.legs.forEach(l => { if (l.t === 'walk' && !l.geom) mid.push(l); }));
+    if (!mid.length) return show(opts);
+    return wait(WK.ensure(mid.map(l => l.from), 1600), 5000).then(() => mid.forEach(l => { const r = WK.route(l.from, l.to); if (r) l.geom = r.coords; }), () => {})
+      .then(() => show(opts));
+  }).catch(straight);                                     // no street data (offline first time, slow line): straight walking lines
 }
 const rides = o => o.legs.filter(l => l.t === 'ride');
 function orList(a) { a = a.slice(0, 3); return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' or ' + a[a.length - 1]; }
@@ -396,6 +418,7 @@ function renderPlan() {
   nr.hidden = !!o;
   if (!O) { nr.innerHTML = `<b>Where are you starting?</b><p>Turn on location, search your street, or choose the spot on the map.</p><div class="two"><button class="btn ghost" id="nrGps">Use my location</button><button class="btn solid" id="nrSearch">Search start</button></div>`;
     $('nrGps').onclick = () => startGPS(true); $('nrSearch').onclick = () => openSearch('from'); }
+  else if (!o && S.planning) { nr.innerHTML = `<b>Finding the way…</b><p>Getting the streets around your trip.</p>`; }
   else if (!o) { nr.innerHTML = `<b>No taxi route we know of yet</b><p>The taxi lines mapped so far run along Kenyon Howden Road, South Coast Road and toward the CBD and Chatsworth. Try a place near one of those roads, or record your ride next time so we can add yours.</p>`; }
   if (o) {
     const r = rides(o);
@@ -432,7 +455,7 @@ function draw(refit) {
   const o = S.opts[S.sel];
   const alt = [], route = [], walk = [], pts = [];
   S.opts.forEach((x, i) => { if (i !== S.sel) rides(x).forEach(l => alt.push(lineF(l.geom, { i }))); });
-  if (o) o.legs.forEach(l => { (l.t === 'walk' ? walk : route).push(lineF(l.t === 'walk' ? [l.from, l.to] : l.geom)); pts.push(...(l.geom || [l.from, l.to])); });
+  if (o) o.legs.forEach(l => { const g = l.geom || [l.from, l.to]; (l.t === 'walk' ? walk : route).push(lineF(g)); pts.push(...g); });   // walks follow the streets when we have them
   set('alt', S.view === 'ride' ? [] : alt); set('route', route); set('walk', walk);
   if (O && O.kind !== 'gps') mark(chipEl('start', 'pin', short(O.name)), O.p, 'bottom');
   if (S.to) mark(chipEl('dest', 'flag', short(S.to.name)), S.to.p, 'bottom');
@@ -442,7 +465,7 @@ function draw(refit) {
     r.slice(1).forEach(l => mark(dotEl('chg'), l.from));
     if (S.view === 'preview' && S.opts.length > 1) S.opts.forEach((x, i) => {
       const rr = rides(x), L = rr.slice().sort((a, b) => b.geom.length - a.geom.length)[0];
-      const g = L ? L.geom : [x.legs[0].from, x.legs[0].to], p = g[Math.floor(g.length * (i === S.sel ? .45 : .7))] || g[0];
+      const g = L ? L.geom : (x.legs[0].geom || [x.legs[0].from, x.legs[0].to]), p = g[Math.floor(g.length * (i === S.sel ? .45 : .7))] || g[0];
       const el = document.createElement('div'); el.className = 'bubble' + (i === S.sel ? ' sel' : '');
       el.innerHTML = esc(x.walkOnly ? 'Walk' : x.changes ? 'Change at ' + (rr[0].alightRoad || 'the road') : 'Direct') + (i === 0 ? '<em>Best</em>' : '');
       el.onclick = ev => { ev.stopPropagation(); S.sel = i; renderPlan(); }; mark(el, p);
@@ -458,9 +481,9 @@ function buildSteps(o) {
     const prev = legs[i - 1], next = legs[i + 1];
     if (l.t === 'walk') {
       const rank = next && rankName(next.atHubFrom);
-      if (!prev && next) out.push({ ic: 'walk', big: 'Walk to ' + (rank || next.boardRoad || 'the main road'), sub: rank ? 'Taxis toward ' + towardText(next) + ' leave here' : 'Stand where the green dot is. Taxis toward ' + towardText(next) + ' pass here', target: l.to, geom: [l.from, l.to], kind: 'walk' });
-      else if (prev && next) out.push({ ic: 'change', big: 'Cross to ' + (next.boardRoad || 'the next road'), sub: 'Change taxi. Next one goes toward ' + towardText(next), target: l.to, geom: [l.from, l.to], kind: 'walk' });
-      else out.push({ ic: 'walk', big: 'Walk to ' + short(T.name), sub: 'Follow the dashed line', target: l.to, geom: [l.from, l.to], kind: 'final' });
+      if (!prev && next) out.push({ ic: 'walk', big: 'Walk to ' + (rank || next.boardRoad || 'the main road'), sub: rank ? 'Taxis toward ' + towardText(next) + ' leave here' : 'Stand where the green dot is. Taxis toward ' + towardText(next) + ' pass here', target: l.to, geom: l.geom || [l.from, l.to], kind: 'walk' });
+      else if (prev && next) out.push({ ic: 'change', big: 'Cross to ' + (next.boardRoad || 'the next road'), sub: 'Change taxi. Next one goes toward ' + towardText(next), target: l.to, geom: l.geom || [l.from, l.to], kind: 'walk' });
+      else out.push({ ic: 'walk', big: 'Walk to ' + short(T.name), sub: 'Follow the dashed line', target: l.to, geom: l.geom || [l.from, l.to], kind: 'final' });
     } else {
       const lm = landmark(l.to), off = rankName(l.atHubTo) || (l.alightRoad || 'the road') + (lm ? ' near ' + lm : '');
       out.push({ ic: 'taxi', big: 'Taxi toward ' + towardText(l), sub: 'Get off at ' + off, off, target: l.to, geom: l.geom, kind: 'ride', line: l.line, boardRoad: l.boardRoad });
@@ -508,12 +531,13 @@ function aheadBearing(g, here) {           // which way the taxi road goes from 
 function followCam(jump) {                 // the camera while you move: your dot plus where you are heading
   if (!map || !S.here) return;
   const s = S.steps[S.step], here = S.here.p, d = s ? P.dist(here, s.target) : 0;
-  const bearing = S.here.heading != null ? S.here.heading : s && s.kind === 'ride' ? aheadBearing(s.geom, here) : (s && d > 15 ? bearingTo(here, s.target) : map.getBearing());
+  const bearing = S.here.heading != null ? S.here.heading : s && d > 15 && (s.kind === 'ride' || s.geom.length > 2) ? aheadBearing(s.geom, here) : (s && d > 15 ? bearingTo(here, s.target) : map.getBearing());
   const top = ($('instr').hidden ? 0 : $('instr').getBoundingClientRect().bottom) + 24, bottom = sheetH() + 30;
   if (s && s.kind !== 'arrive' && d < (s.kind === 'ride' ? 800 : 1600)) {
     // close to the next point: keep both you and it on screen, turned the way you are going
     map.setPadding(NOPAD);
-    const cam = map.cameraForBounds([[Math.min(here[0], s.target[0]), Math.min(here[1], s.target[1])], [Math.max(here[0], s.target[0]), Math.max(here[1], s.target[1])]],
+    const box = [here, s.target].concat(s.kind === 'ride' ? [] : s.geom), xs = box.map(q => q[0]), ys = box.map(q => q[1]);   // a walk: the whole street path
+    const cam = map.cameraForBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]],
       { padding: { top: top + 30, bottom: bottom + 30, left: 50, right: 50 }, bearing });
     if (cam) return map.easeTo({ center: cam.center, zoom: Math.min(cam.zoom, 17.5), bearing, pitch: 0, duration: jump ? 900 : 700 });
   }

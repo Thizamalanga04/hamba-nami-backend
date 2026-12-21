@@ -2,7 +2,7 @@
 
     pip install -r requirements-map.txt        # pyarrow, shapely
     # tippecanoe 2.x must be on PATH (brew install tippecanoe / build from github.com/felt/tippecanoe)
-    python scripts/build_map.py                # writes web/tiles, web/data/network.json, web/data/places.json
+    python scripts/build_map.py                # writes web/tiles, web/data/network.json, web/data/places.json, web/data/walk/
 
 Data: Overture Maps (https://overturemaps.org, built largely from OpenStreetMap, ODbL; keep the credit).
 Downloads are cached in build/overture/ so re-runs are fast.
@@ -257,6 +257,108 @@ def build_places(seg, places, divs, infra, network):
     print(f'  {len(out)} searchable names ({Counter(o[1] for o in out)})')
     return {'version': 1, 'fields': ['name', 'kind', 'lat', 'lon', 'area', 'category'], 'kinds': {'s': 'suburb', 'r': 'rank', 't': 'street', 'b': 'station', 'p': 'place'}, 'rows': out}
 
+# --- 2b. walking network ---------------------------------------------------------------------------------
+# Every street and footpath you can walk (no freeways), so walks on the map follow real roads, not straight lines.
+# Split into square cells so a phone downloads only the few cells around a trip.
+WALK_COST = {'footway': .95, 'path': .95, 'pedestrian': .95, 'steps': 1.3, 'track': 1.2, 'bridleway': 1.2, 'living_street': 1,
+             'residential': 1, 'service': 1.1, 'unclassified': 1, 'tertiary': 1.05, 'secondary': 1.1, 'primary': 1.15,
+             'trunk': 1.3, 'unknown': 1.1}
+CELL = 0.02                                        # about 2 km
+
+def walkable(restr):
+    """(walkable, private) for a person on foot."""
+    deny = allow_foot = private = False
+    for r in restr or []:
+        w = r.get('when') or {}; modes = set(w.get('mode') or [])
+        if r.get('access_type') == 'allowed' and 'as_private' in (w.get('recognized') or []): private = True
+        if r.get('access_type') == 'allowed' and 'foot' in modes: allow_foot = True
+        if r.get('access_type') == 'denied' and not w.get('heading') and not w.get('during') and (not modes or 'foot' in modes):
+            deny = True
+    return (allow_foot or not deny), private
+
+def build_walk(seg):
+    print('2b/5 Walking network (streets and footpaths)')
+    pts, edges, deg = {}, [], Counter()              # node -> (lon, lat); edges: [a, b, factor, coords]
+    for r in seg.select(['subtype', 'class', 'connectors', 'access_restrictions', 'geometry']).to_pylist():
+        if r['subtype'] != 'road' or r['class'] not in WALK_COST or not r['connectors']: continue
+        ok, private = walkable(r['access_restrictions'])
+        if not ok: continue
+        g = list(wkb.loads(r['geometry']).coords)
+        cum = [0.0]
+        for i in range(1, len(g)): cum.append(cum[-1] + metres(g[i - 1], g[i]))
+        tot = cum[-1] or 1e-9
+        f = WALK_COST[r['class']] * (4 if private else 1)
+        cons = sorted(r['connectors'], key=lambda c: c['at'])
+        for a, b in zip(cons, cons[1:]):
+            s0, s1 = a['at'] * tot, b['at'] * tot
+            if s1 - s0 <= 0.5: continue
+            line = [interp(g, cum, s0)] + [g[i] for i in range(len(g)) if s0 < cum[i] < s1] + [interp(g, cum, s1)]
+            A, B = a['connector_id'], b['connector_id']
+            pts[A] = line[0]; pts[B] = line[-1]; deg[A] += 1; deg[B] += 1
+            edges.append([A, B, f, line])
+    # join chains through plain bends (nodes with exactly two pieces of the same kind) into one piece
+    inc = defaultdict(list)
+    for i, e in enumerate(edges): inc[e[0]].append(i); inc[e[1]].append(i)
+    used, chains = set(), []
+    def walk_from(i, at):
+        e = edges[i]; line = e[3] if e[0] == at else e[3][::-1]; other = e[1] if e[0] == at else e[0]
+        return line, other
+    for i, e in enumerate(edges):
+        if i in used: continue
+        used.add(i); line = list(e[3]); a, b, f = e[0], e[1], e[2]
+        for end in (1, 0):                         # grow forwards from b, then backwards from a
+            node = b if end else a
+            while deg[node] == 2 and node != (a if end else b):
+                nxt = [j for j in inc[node] if j not in used and edges[j][2] == f]
+                if not nxt: break
+                j = nxt[0]; used.add(j); seg_line, other = walk_from(j, node)
+                if end: line += seg_line[1:]; b = other
+                else: line = seg_line[::-1][:-1] + line; a = other
+                node = other
+        chains.append((a, b, f, line))
+    # drop little islands of path that join nothing (a footpath inside a mall, a cut-off driveway): a walk could start there and go nowhere
+    root = {}
+    def find(x):
+        root.setdefault(x, x)
+        while root[x] != x: root[x] = root[root[x]]; x = root[x]
+        return x
+    for a, b, f, line in chains: root[find(a)] = find(b)
+    size = Counter()
+    for a, b, f, line in chains: size[find(a)] += sum(metres(line[k - 1], line[k]) for k in range(1, len(line)))
+    before = len(chains)
+    chains = [c for c in chains if size[find(c[0])] >= 1500]
+    print(f'  dropped {before - len(chains)} pieces in {sum(1 for r in size if size[r] < 1500)} islands under 1.5 km')
+    ids = {}
+    def nid(c):
+        if c not in ids: ids[c] = len(ids)
+        return ids[c]
+    q = lambda v: int(round(v * 1e5))
+    cells = defaultdict(lambda: {'n': {}, 'e': []})
+    total_len = 0
+    for a, b, f, line in chains:
+        simp = list(LineString(line).simplify(0.00003).coords) if len(line) > 2 else line
+        mid = simp[len(simp) // 2]
+        key = f'{math.floor(mid[0] / CELL)}_{math.floor(mid[1] / CELL)}'
+        c = cells[key]; A, B = nid(a), nid(b)
+        c['n'][A] = (q(pts[a][0]), q(pts[a][1])); c['n'][B] = (q(pts[b][0]), q(pts[b][1]))
+        x0, y0 = c['n'][A]; flat = []
+        for p in simp[1:-1]:
+            x, y = q(p[0]), q(p[1]); flat += [x - x0, y - y0]; x0, y0 = x, y
+        c['e'].append([A, B, int(round(f * 100)), flat])
+        total_len += sum(metres(line[k - 1], line[k]) for k in range(1, len(line)))
+    out = WEB / 'data' / 'walk'
+    if out.exists(): shutil.rmtree(out)
+    out.mkdir(parents=True)
+    size = 0
+    for key, c in cells.items():
+        nodes = []
+        for i, (x, y) in sorted(c['n'].items()): nodes += [i, x, y]
+        txt = json.dumps({'n': nodes, 'e': c['e']}, separators=(',', ':'))
+        (out / f'{key}.json').write_text(txt); size += len(txt)
+    (out / 'index.json').write_text(json.dumps({'version': 1, 'cell': CELL, 'scale': 1e5, 'cells': sorted(cells),
+        'note': 'n = [id, lon*1e5, lat*1e5, ...]; e = [a, b, cost*100, [dx, dy, ...] bends from a (1e-5 deg steps)]'}, separators=(',', ':')))
+    print(f'  {len(ids)} junctions, {len(chains)} walkable pieces ({total_len / 1000:.0f} km) in {len(cells)} cells, {size / 1e6:.1f} MB')
+
 # --- 3. vector tiles ----------------------------------------------------------------------------------
 ROAD_KIND = {'motorway': ('highway', 9), 'trunk': ('highway', 9), 'primary': ('major', 10), 'secondary': ('major', 11),
              'tertiary': ('minor', 12), 'unclassified': ('street', 13), 'residential': ('street', 13), 'living_street': ('street', 14),
@@ -341,6 +443,7 @@ def main():
     infra = tabs['infrastructure'].select(['class', 'names', 'geometry']).to_pylist()
     net = build_network(tabs['segment'], places)
     srch = build_places(tabs['segment'], places, divs, infra, net)
+    build_walk(tabs['segment'])
     (WEB / 'data').mkdir(exist_ok=True)
     (WEB / 'data' / 'network.json').write_text(json.dumps(net, separators=(',', ':'), ensure_ascii=False))
     (WEB / 'data' / 'places.json').write_text(json.dumps(srch, separators=(',', ':'), ensure_ascii=False))

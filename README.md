@@ -39,7 +39,7 @@ The bundled Durban pack is PLACEHOLDER data (approximate coordinates, invented f
 Every API response carries data_status + warnings so it can never pass as verified.
 
 ## Not built yet (on purpose)
-Street-level walking routes, geocoding of arbitrary addresses, accounts, live positions,
+Geocoding of arbitrary addresses, accounts, live positions,
 night-time safety rules, user corrections, stop-by-stop fares, taxi hand signals (field is ready).
 
 ## Permit photo -> draft route (added v0.2)

@@ -1,3 +1,6 @@
+## v0.12.0 - 2026-12-21
+- Walks follow real streets and footpaths: the planner picks where to stand by distance on foot, and the map lights up the streets you walk along (street data in small squares, kept offline)
+
 ## v0.11.1 - 2026-12-21
 - Live on Cloudflare: compressed map tiles (about half the data), Worker name matches the dashboard, walking steps name the road instead of an estimated pick-up point
 
