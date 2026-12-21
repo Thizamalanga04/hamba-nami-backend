@@ -1,4 +1,16 @@
-# Hamba nami backend (demo v0.3)
+# Hamba nami
+
+**The app:** `web/` is a free-to-host web app (Cloudflare, see `DEPLOY.md`): it finds you, you search where you are going,
+and it shows which road to stand on, which taxi to take, where to change and where to get off. Map tiles, search and the
+trip planner all run from our own files (Overture Maps / OpenStreetMap data), so there is no map bill and no API key.
+Taxi lines are ESTIMATED from the road network until riders' recordings confirm them. Details: `web/README.md`.
+
+Rebuild the map data: `pip install -r requirements-map.txt` (+ tippecanoe), then `python3 scripts/build_map.py`.
+Tests: `python3 -m pytest -q` and `node --test tests/web/*.test.js`. Ship: `scripts/release.sh "what changed"`.
+
+---
+
+## Backend (FastAPI, demo v0.3)
 
 Answers one question, Waze-style: "I'm here, I want to go there: which road do I stand on, which taxi, where do I change, where do I get off?" Prices are stored but hidden for now.
 

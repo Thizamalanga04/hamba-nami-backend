@@ -5,11 +5,11 @@ Ideology: "The user should be able to go where they need to go without having to
 Owner: solo, beginner developer on a MacBook, under 10 hrs/week, budget under R500/month. Explain changes in plain words with an analogy; be evidence-based; prefer the cheapest option that works.
 
 ## Layout
-- `hamba_nami/` FastAPI + SQLite backend: Dijkstra planner over (stop, line, has_ridden), changes only at transfer points, board on the road (no door-to-door), learning counts (consented, anonymous), ad slot.
-- `data/regions/*.json` region packs. `durban-south-demo.json` is PLACEHOLDER data (ranks/routes approximate).
-- `scripts/export_web_data.py` runs the planner and writes `web/data.json`; `release.sh` also writes `web/data.js`.
-- `web/` the front end: `index.html`, `style.css`, `app.js` (two map back-ends: SVG drawing + Google Maps when `web/config.js` has a key), `basemap.js` (OSM roads, ODbL, keep the credit), `data.js`.
-- `tests/` pytest suite. Must stay green.
+- `web/` THE APP: static files, no server (hosted on Cloudflare, see `DEPLOY.md`, `wrangler.jsonc`). MapLibre GL 5 (vendored) over our own vector tiles `web/tiles/`; `js/planner.js` (trip planner on the phone), `js/search.js` (place search), `js/mapstyle.js` (dark style; any MapLibre style via `web/config.js` MAP_STYLE_URL), `js/app.js` (screens, GPS, Go mode, ride recorder), `sw.js` (offline), `_headers`.
+- `scripts/build_map.py` downloads Overture Maps data (OSM-based, ODbL: keep the credit) for the Durban south box and writes `web/data/network.json` (ESTIMATED taxi lines: weighted shortest road paths, main roads preferred, one-ways obeyed, no stops on freeways), `web/data/places.json` (search) and `web/tiles/` (needs tippecanoe). `--no-tiles` skips tiles.
+- `hamba_nami/` FastAPI + SQLite backend (permit parsing, region packs, API). Not used by the web app today.
+- `data/regions/*.json` region packs for the backend. `durban-south-demo.json` is PLACEHOLDER data.
+- `tests/` pytest suite + `tests/web/*.test.js` (node --test). Both must stay green.
 
 ## Design rules (owner-specified, do not drop)
 - Waze-like flow: home card ("Heading to work?"), "Where to?" search, route preview with route bubbles ("Best" tag, "Via <change rank>"), Share route / Go now, Go mode with one big instruction. Own look, no Waze branding or assets.
@@ -17,17 +17,19 @@ Owner: solo, beginner developer on a MacBook, under 10 hrs/week, budget under R5
 - One bright route colour; alternatives fainter grey and tappable. Every rank is a named badge. Walking = thin dashed line with arrow, no distances.
 - Routes, not time: never show travel times, minutes, arrival/leave times or "fastest" anywhere in the app (owner decision, v0.10). The planner may use time internally to pick sensible routes.
 - Icons before words. No fares or probabilities shown. One small ad banner, ~3 s, only while riding.
-- Never store permit holder names or ID numbers. Location data anonymous and consent-based. Never commit `web/config.js` or keys.
+- Never store permit holder names or ID numbers. Location data anonymous and consent-based (ride recording asks first, trims start/end 200 m, nothing leaves the phone unless the rider sends it). Never commit `web/config.js` or keys.
+- Taxi lines are ESTIMATED until riders confirm them: always say so in the app.
 
 ## How to ship EVERY change (automatic, no zips)
 1. Make the edit in this repo.
 2. Run `scripts/release.sh "<one line of what changed>"` (add `minor` for bigger features).
-   It tests, rebuilds web data, bumps `VERSION`, updates `CHANGELOG.md`, commits, tags, pushes to GitHub and opens `web/index.html`.
+   It runs both test suites, bumps `VERSION` (also stamped into `web/sw.js` and `web/version.json`), updates `CHANGELOG.md`, commits, tags and pushes. Cloudflare redeploys from GitHub.
 3. If tests fail, fix them before shipping. Never push a red build.
 4. Tell the owner the new version number and what to look at.
 
 ## Next up
-- Owner's permit photos: parse ordered road names, snap routes to OSM roads so lines follow real streets.
-- Real rank positions (OSM-tagged ranks labelled "unverified" until confirmed).
-- Google Maps key test (restrict by website, budget alert); read Google's ad terms before onboarding advertisers.
-- Later: taxi-owner business section, rate limits, POPIA check, isiZulu.
+- Collect testers' ride recordings (GPX) and use them to confirm or redraw lines; mark confirmed lines `status: confirmed`.
+- Owner's permit photos: parse ordered road names and turn them into lines on the road graph (build_map.py).
+- Real rank positions (OSM/Overture ranks are labelled "unverified" until confirmed).
+- A tiny endpoint (e.g. Cloudflare Worker + D1, free tier) to receive rides and reports instead of WhatsApp files.
+- Later: taxi-owner business section, POPIA check, isiZulu, read ad terms before onboarding advertisers.

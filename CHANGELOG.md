@@ -1,3 +1,6 @@
+## v0.11.0 - 2026-12-21
+- New map app: own dark vector map (MapLibre, Overture/OSM data, no API key), GPS location, search any street or place, estimated taxi lines from the road network, Go mode with get-off warning, consented ride recorder, offline, Cloudflare hosting
+
 ## v0.10.0 - 2026-12-21
 - Routes, not time: remove all travel times, arrival clocks, minutes and Fastest; show taxis, stops and change ranks instead; Leave later becomes Share route (sends the directions); Go mode shows step and stops left
 

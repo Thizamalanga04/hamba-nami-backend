@@ -1,0 +1,46 @@
+# Put Hamba nami online (Cloudflare, free)
+
+Think of Cloudflare as a free shop window: you give it the `web/` folder once, and every time you push to GitHub
+it puts the new version in the window by itself. No server to run and no monthly bill: the whole app is plain
+files (the trip planner and search run on the phone).
+
+## One-time setup (about 10 minutes)
+1. Make a free account at https://dash.cloudflare.com (email + password; no card needed).
+2. Go to **Workers & Pages** and click **Create**.
+3. Choose **Import a repository** and connect GitHub. Pick `Thizamalanga04/hamba-nami-backend`.
+4. Settings (Cloudflare reads `wrangler.jsonc` from the repo, so most are filled in):
+   - Project name: `hamba-nami`
+   - Build command: leave empty
+   - Deploy command: `npx wrangler deploy`
+   - Root directory: `/`
+5. Click **Deploy**. You get a link like `https://hamba-nami.<your-name>.workers.dev`. Send that link to testers.
+
+From then on, `scripts/release.sh "what changed"` pushes to GitHub and Cloudflare updates the site in about a minute.
+(The dashboard's button names change now and then; if one is missing, look for "Workers & Pages" > "Create" > "Git".)
+
+Alternative if you prefer Cloudflare Pages: Workers & Pages > Create > Pages > Connect to Git, framework "None",
+build command empty, build output directory `web`.
+
+## Why it costs R0
+- Cloudflare's free plan serves static files without a request limit (the app is only static files).
+- The map is our own: tiles in `web/tiles` built from Overture Maps / OpenStreetMap data. No map company key, no per-view fee.
+- Limits that matter: max 20 000 files and 25 MB per file. We use about 700 files; the biggest is about 1.7 MB.
+
+## Things to know
+- **GPS needs https.** Phones only share location with https sites. The Cloudflare link is https. A plain `http://` link
+  (other than `localhost` on your own computer) will not find the user's location.
+- `web/_headers` sets security headers and how long phones keep map tiles. `web/sw.js` keeps the app on the phone so it
+  opens fast on weak signal; `release.sh` stamps a new version in it so phones pick up updates.
+- Never put keys in the repo. `web/config.js` (optional, ignored by git) can point the app at another map style.
+
+## Try it on your Mac first
+    python3 -m http.server 8080 -d web
+then open http://localhost:8080 (location works on localhost).
+
+## For the first testers (Montclair, Woodlands, Yellowwood Park, Woodhaven)
+Ask them to:
+1. Open the link on their phone, tap **Turn on location**, then add it to the home screen (Share > Add to Home Screen on iPhone; menu > Install app on Android).
+2. Search a real place they go to (work, the CBD, Chatsworth Centre) and check: is the road it says to stand on right? Is the taxi direction right?
+3. On a real trip, tap **Go now** and say **Yes, record** when asked. At the end, tap **Send ride** and send the file to you on WhatsApp.
+4. Tap the warning button in Go mode when something is wrong (full taxi, no taxis, road blocked, wrong route).
+The ride files show the real roads taxis use: they turn the estimated routes into confirmed ones.
