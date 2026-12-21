@@ -1,3 +1,6 @@
+## v0.11.1 - 2026-12-21
+- Live on Cloudflare: compressed map tiles (about half the data), Worker name matches the dashboard, walking steps name the road instead of an estimated pick-up point
+
 ## v0.11.0 - 2026-12-21
 - New map app: own dark vector map (MapLibre, Overture/OSM data, no API key), GPS location, search any street or place, estimated taxi lines from the road network, Go mode with get-off warning, consented ride recorder, offline, Cloudflare hosting
 

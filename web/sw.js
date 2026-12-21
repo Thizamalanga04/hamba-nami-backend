@@ -1,6 +1,6 @@
 /* Hamba nami offline helper. Keeps the app, map tiles and fonts on the phone so it opens fast and works with weak signal.
    VERSION is set by scripts/release.sh; a new version clears the old copies. */
-const VERSION = '0.11.0';
+const VERSION = '0.11.1';
 const CACHE = 'hamba-nami-' + VERSION;
 const SHELL = ['./', 'style.css', 'js/app.js', 'js/planner.js', 'js/search.js', 'js/mapstyle.js', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css',
   'data/network.json', 'manifest.webmanifest', 'icons/icon-192.png'];

@@ -1,5 +1,8 @@
 # Put Hamba nami online (Cloudflare, free)
 
+**Live now:** https://hamba-nami-backend.fragrant-frog-1e5f.workers.dev (Cloudflare Workers, connected to this GitHub repo:
+every push to `main` goes live in about a minute). The setup below is already done; it is here in case you need to redo it.
+
 Think of Cloudflare as a free shop window: you give it the `web/` folder once, and every time you push to GitHub
 it puts the new version in the window by itself. No server to run and no monthly bill: the whole app is plain
 files (the trip planner and search run on the phone).
@@ -9,7 +12,7 @@ files (the trip planner and search run on the phone).
 2. Go to **Workers & Pages** and click **Create**.
 3. Choose **Import a repository** and connect GitHub. Pick `Thizamalanga04/hamba-nami-backend`.
 4. Settings (Cloudflare reads `wrangler.jsonc` from the repo, so most are filled in):
-   - Project name: `hamba-nami`
+   - Project name: `hamba-nami-backend` (must match `name` in `wrangler.jsonc`)
    - Build command: leave empty
    - Deploy command: `npx wrangler deploy`
    - Root directory: `/`

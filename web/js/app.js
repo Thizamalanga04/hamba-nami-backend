@@ -457,11 +457,12 @@ function buildSteps(o) {
   legs.forEach((l, i) => {
     const prev = legs[i - 1], next = legs[i + 1];
     if (l.t === 'walk') {
-      if (!prev && next) out.push({ ic: 'walk', big: 'Walk to ' + (next.atHubFrom ? short(stopName(next.atHubFrom)) : next.boardRoad || 'the main road'), sub: next.atHubFrom ? 'Taxis toward ' + towardText(next) + ' leave here' : 'Stand where the green dot is. Taxis toward ' + towardText(next) + ' pass here', target: l.to, geom: [l.from, l.to], kind: 'walk' });
+      const rank = next && rankName(next.atHubFrom);
+      if (!prev && next) out.push({ ic: 'walk', big: 'Walk to ' + (rank || next.boardRoad || 'the main road'), sub: rank ? 'Taxis toward ' + towardText(next) + ' leave here' : 'Stand where the green dot is. Taxis toward ' + towardText(next) + ' pass here', target: l.to, geom: [l.from, l.to], kind: 'walk' });
       else if (prev && next) out.push({ ic: 'change', big: 'Cross to ' + (next.boardRoad || 'the next road'), sub: 'Change taxi. Next one goes toward ' + towardText(next), target: l.to, geom: [l.from, l.to], kind: 'walk' });
       else out.push({ ic: 'walk', big: 'Walk to ' + short(T.name), sub: 'Follow the dashed line', target: l.to, geom: [l.from, l.to], kind: 'final' });
     } else {
-      const lm = landmark(l.to), off = l.atHubTo ? short(stopName(l.atHubTo)) : (l.alightRoad || 'the road') + (lm ? ' near ' + lm : '');
+      const lm = landmark(l.to), off = rankName(l.atHubTo) || (l.alightRoad || 'the road') + (lm ? ' near ' + lm : '');
       out.push({ ic: 'taxi', big: 'Taxi toward ' + towardText(l), sub: 'Get off at ' + off, off, target: l.to, geom: l.geom, kind: 'ride', line: l.line, boardRoad: l.boardRoad });
       if (next && next.t === 'ride') out.push({ ic: 'change', big: 'Change taxi on ' + (next.boardRoad || 'this road'), sub: 'Next one goes toward ' + towardText(next), target: next.from, geom: [l.to], kind: 'walk' });
     }
@@ -469,7 +470,8 @@ function buildSteps(o) {
   out.push({ ic: 'flag', big: short(T.name), sub: 'You have arrived', target: T.p, geom: [T.p], kind: 'arrive' });
   return out;
 }
-const stopName = id => (NET.stops.find(s => s.id === id) || {}).name || '';
+// only real ranks (hubs) are named as places; the suburb pick-up points are estimates, so we name the road there instead
+const rankName = id => { const s = id && NET.stops.find(x => x.id === id); return s && s.kind === 'hub' ? short(s.name) : ''; };
 function landmark(p) { if (!IDX) return ''; const e = SR.closest(IDX, p, 'rbp', 160); return e ? e.name : ''; }
 function startRide() {
   const o = S.opts[S.sel]; if (!o) return;

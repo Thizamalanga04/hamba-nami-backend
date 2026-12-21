@@ -5,7 +5,7 @@ Ideology: "The user should be able to go where they need to go without having to
 Owner: solo, beginner developer on a MacBook, under 10 hrs/week, budget under R500/month. Explain changes in plain words with an analogy; be evidence-based; prefer the cheapest option that works.
 
 ## Layout
-- `web/` THE APP: static files, no server (hosted on Cloudflare, see `DEPLOY.md`, `wrangler.jsonc`). MapLibre GL 5 (vendored) over our own vector tiles `web/tiles/`; `js/planner.js` (trip planner on the phone), `js/search.js` (place search), `js/mapstyle.js` (dark style; any MapLibre style via `web/config.js` MAP_STYLE_URL), `js/app.js` (screens, GPS, Go mode, ride recorder), `sw.js` (offline), `_headers`.
+- `web/` THE APP: static files, no server (live on Cloudflare at https://hamba-nami-backend.fragrant-frog-1e5f.workers.dev, auto-deployed on every push to main; see `DEPLOY.md`, `wrangler.jsonc`). MapLibre GL 5 (vendored) over our own vector tiles `web/tiles/`; `js/planner.js` (trip planner on the phone), `js/search.js` (place search), `js/mapstyle.js` (dark style; any MapLibre style via `web/config.js` MAP_STYLE_URL), `js/app.js` (screens, GPS, Go mode, ride recorder), `sw.js` (offline), `_headers`.
 - `scripts/build_map.py` downloads Overture Maps data (OSM-based, ODbL: keep the credit) for the Durban south box and writes `web/data/network.json` (ESTIMATED taxi lines: weighted shortest road paths, main roads preferred, one-ways obeyed, no stops on freeways), `web/data/places.json` (search) and `web/tiles/` (needs tippecanoe). `--no-tiles` skips tiles.
 - `hamba_nami/` FastAPI + SQLite backend (permit parsing, region packs, API). Not used by the web app today.
 - `data/regions/*.json` region packs for the backend. `durban-south-demo.json` is PLACEHOLDER data.

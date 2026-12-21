@@ -1,4 +1,5 @@
 # Cloudflare reads this file (Workers static assets and Pages). Security headers for every page, cache rules per folder.
+# Tiles and fonts get a protobuf type so Cloudflare compresses them (about half the mobile data).
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
@@ -22,8 +23,10 @@
   Cache-Control: no-cache
 /tiles/*
   Cache-Control: public, max-age=86400
+  Content-Type: application/x-protobuf
 /fonts/*
   Cache-Control: public, max-age=2592000
+  Content-Type: application/x-protobuf
 /vendor/*
   Cache-Control: public, max-age=604800
 /icons/*

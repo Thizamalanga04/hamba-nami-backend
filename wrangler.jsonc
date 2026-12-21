@@ -1,7 +1,9 @@
 // Cloudflare hosting: the web/ folder is the whole app (static files, no server code).
-// Deploy: Cloudflare dashboard > Workers & Pages > Create > Import a repository (this repo). Build command: none. Deploy command: npx wrangler deploy
+// Live at https://hamba-nami-backend.fragrant-frog-1e5f.workers.dev . Cloudflare Workers Builds deploys every push to main (npx wrangler deploy).
 {
-  "name": "hamba-nami",
+  "name": "hamba-nami-backend",
+  "workers_dev": true,
+  "preview_urls": false,
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./web"
