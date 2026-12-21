@@ -5,8 +5,9 @@ Ideology: "The user should be able to go where they need to go without having to
 Owner: solo, beginner developer on a MacBook, under 10 hrs/week, budget under R500/month. Explain changes in plain words with an analogy; be evidence-based; prefer the cheapest option that works.
 
 ## Layout
-- `web/` THE APP: static files, no server (live on Cloudflare at https://hamba-nami-backend.fragrant-frog-1e5f.workers.dev, auto-deployed on every push to main; see `DEPLOY.md`, `wrangler.jsonc`). MapLibre GL 5 (vendored) over our own vector tiles `web/tiles/`; `js/planner.js` (trip planner on the phone), `js/walk.js` (walks follow real streets and footpaths; loads only the `data/walk/` squares around a trip, straight lines if they cannot load), `js/search.js` (place search), `js/mapstyle.js` (dark style; any MapLibre style via `web/config.js` MAP_STYLE_URL), `js/app.js` (screens, GPS, Go mode, ride recorder), `sw.js` (offline), `_headers`.
-- `scripts/build_map.py` downloads Overture Maps data (OSM-based, ODbL: keep the credit) for the Durban south box and writes `web/data/network.json` (ESTIMATED taxi lines: weighted shortest road paths, main roads preferred, one-ways obeyed, no stops on freeways), `web/data/places.json` (search), `web/data/walk/` (walkable streets and footpaths, no freeways, in ~2 km squares) and `web/tiles/` (needs tippecanoe). `--no-tiles` skips tiles.
+- `web/` THE APP: static files, no server (live on Cloudflare at https://hamba-nami-backend.fragrant-frog-1e5f.workers.dev, auto-deployed on every push to main; see `DEPLOY.md`, `wrangler.jsonc`). MapLibre GL 5 (vendored) over our own vector tiles `web/tiles/`; `js/planner.js` (trip planner on the phone), `js/walk.js` (walks follow real streets and footpaths; loads only the `data/walk/` squares around a trip, straight lines if they cannot load), `js/search.js` (place search), `js/mapstyle.js` (dark style; any MapLibre style via `web/config.js` MAP_STYLE_URL), `js/app.js` (screens, GPS, Go mode, ride recorder), `sw.js` (offline), `_headers`. `owner.html` + `js/owner.js` + `js/permit.js`: owner-only page, permit photo read on the phone (vendored Tesseract in `vendor/tesseract/`) -> roads in order -> route on `data/roads.json` -> published.
+- `worker/index.js` Cloudflare Worker: serves `web/` and only answers `/api/` (published permit routes in one Durable Object; owner key = `OWNER_KEY` secret set in the Cloudflare dashboard, see `DEPLOY.md`). `worker/lines.js` = what may be stored (route shape and road names only). The rider app merges `/api/lines` over `data/network.json` (`P.withPublished`).
+- `scripts/build_map.py` downloads Overture Maps data (OSM-based, ODbL: keep the credit) for the Durban south box and writes `web/data/network.json` (ESTIMATED taxi lines: weighted shortest road paths, main roads preferred, one-ways obeyed, no stops on freeways), `web/data/places.json` (search), `web/data/walk/` (walkable streets and footpaths, no freeways, in ~2 km squares), `web/data/roads.json` (drivable roads with names and one-ways, for the owner page) and `web/tiles/` (needs tippecanoe). `--no-tiles` skips tiles.
 - `hamba_nami/` FastAPI + SQLite backend (permit parsing, region packs, API). Not used by the web app today.
 - `data/regions/*.json` region packs for the backend. `durban-south-demo.json` is PLACEHOLDER data.
 - `tests/` pytest suite + `tests/web/*.test.js` (node --test). Both must stay green.
@@ -14,6 +15,7 @@ Owner: solo, beginner developer on a MacBook, under 10 hrs/week, budget under R5
 ## Design rules (owner-specified, do not drop)
 - Waze-like flow: home card ("Heading to work?"), "Where to?" search, route preview with route bubbles ("Best" tag, "Via <change rank>"), Share route / Go now, Go mode with one big instruction. Own look, no Waze branding or assets.
 - Dark map; SA flag colours as accents (flag bar, green route, gold change marker, red destination flag).
+- Walking: the streets you walk along light up in a grey band under the white dashes (owner approved, v0.12).
 - One bright route colour; alternatives fainter grey and tappable. Every rank is a named badge. Walking = thin dashed line with arrow, no distances.
 - Routes, not time: never show travel times, minutes, arrival/leave times or "fastest" anywhere in the app (owner decision, v0.10). The planner may use time internally to pick sensible routes.
 - Icons before words. No fares or probabilities shown. One small ad banner, ~3 s, only while riding.
@@ -29,7 +31,7 @@ Owner: solo, beginner developer on a MacBook, under 10 hrs/week, budget under R5
 
 ## Next up
 - Collect testers' ride recordings (GPX) and use them to confirm or redraw lines; mark confirmed lines `status: confirmed`.
-- Owner's permit photos: parse ordered road names and turn them into lines on the road graph (build_map.py).
+- Permit routes: the owner page publishes them (v0.13). Next: try it with real permit photos; add more route numbers (Overture has few `ref`s, e.g. no M-routes).
 - Real rank positions (OSM/Overture ranks are labelled "unverified" until confirmed).
 - A tiny endpoint (e.g. Cloudflare Worker + D1, free tier) to receive rides and reports instead of WhatsApp files.
 - Later: taxi-owner business section, POPIA check, isiZulu, read ad terms before onboarding advertisers.

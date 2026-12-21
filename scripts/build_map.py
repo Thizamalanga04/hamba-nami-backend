@@ -2,7 +2,7 @@
 
     pip install -r requirements-map.txt        # pyarrow, shapely
     # tippecanoe 2.x must be on PATH (brew install tippecanoe / build from github.com/felt/tippecanoe)
-    python scripts/build_map.py                # writes web/tiles, web/data/network.json, web/data/places.json, web/data/walk/
+    python scripts/build_map.py                # writes web/tiles, web/data/network.json, web/data/places.json, web/data/walk/, web/data/roads.json
 
 Data: Overture Maps (https://overturemaps.org, built largely from OpenStreetMap, ODbL; keep the credit).
 Downloads are cached in build/overture/ so re-runs are fast.
@@ -257,6 +257,58 @@ def build_places(seg, places, divs, infra, network):
     print(f'  {len(out)} searchable names ({Counter(o[1] for o in out)})')
     return {'version': 1, 'fields': ['name', 'kind', 'lat', 'lon', 'area', 'category'], 'kinds': {'s': 'suburb', 'r': 'rank', 't': 'street', 'b': 'station', 'p': 'place'}, 'rows': out}
 
+# --- 2a. named road map for the owner's permit tool ----------------------------------------------------------
+# Every road a taxi can drive, with its name, route number (M7, N2, R102...) and one-way rules, so the owner page
+# (web/owner.html) can draw a permit's route along the real roads. Only the owner page downloads it.
+def build_roads(seg):
+    print('2a/5 Named road map (owner permit tool)')
+    names, refs, classes = {'': 0}, {'': 0}, {}
+    def idx(d, k):
+        if k not in d: d[k] = len(d)
+        return d[k]
+    nodes, edges = {}, []
+    for r in seg.select(['subtype', 'class', 'subclass', 'names', 'routes', 'connectors', 'access_restrictions', 'geometry']).to_pylist():
+        if r['subtype'] != 'road' or r['class'] not in CAR or not r['connectors']: continue
+        if r['subclass'] in ('parking_aisle', 'driveway'): continue
+        fwd, bwd, private = directions(r['access_restrictions'])
+        if not (fwd or bwd) or private: continue
+        g = list(wkb.loads(r['geometry']).coords)
+        cum = [0.0]
+        for i in range(1, len(g)): cum.append(cum[-1] + metres(g[i - 1], g[i]))
+        tot = cum[-1] or 1e-9
+        ref = next((x.get('ref') for x in (r['routes'] or []) if x.get('ref')), '') or ''
+        nm, rf = idx(names, name_of(r)), idx(refs, ref)
+        cl = idx(classes, r['class'] + ('_link' if r['subclass'] == 'link' else ''))
+        cons = sorted(r['connectors'], key=lambda c: c['at'])
+        for a, b in zip(cons, cons[1:]):
+            s0, s1 = a['at'] * tot, b['at'] * tot
+            if s1 - s0 <= 0.3: continue
+            pts = [interp(g, cum, s0)] + [g[i] for i in range(len(g)) if s0 < cum[i] < s1] + [interp(g, cum, s1)]
+            A, B = a['connector_id'], b['connector_id']
+            nodes.setdefault(A, pts[0]); nodes.setdefault(B, pts[-1])
+            edges.append([A, B, 0 if fwd and bwd else 1 if fwd else 2, nm, rf, cl, pts])
+    ids = {}
+    flat_nodes = []
+    def nid(c):
+        if c not in ids:
+            ids[c] = len(ids); p = nodes[c]; flat_nodes.extend([int(round(p[0] * 1e5)), int(round(p[1] * 1e5))])
+        return ids[c]
+    out_e = []
+    for A, B, d, nm, rf, cl, pts in edges:
+        a, b = nid(A), nid(B)
+        simp = list(LineString(pts).simplify(0.00002).coords) if len(pts) > 2 else pts
+        x0, y0 = flat_nodes[2 * a], flat_nodes[2 * a + 1]; flat = []
+        for p in simp[1:-1]:
+            x, y = int(round(p[0] * 1e5)), int(round(p[1] * 1e5)); flat += [x - x0, y - y0]; x0, y0 = x, y
+        out_e.append([a, b, d, nm, rf, cl] + ([flat] if flat else []))
+    inv = lambda d: [k for k, _ in sorted(d.items(), key=lambda kv: kv[1])]
+    data = {'version': 1, 'scale': 1e5, 'source': f'Overture Maps {RELEASE} (OpenStreetMap contributors, ODbL)',
+            'note': 'n = [lon*1e5, lat*1e5, ...] per junction; e = [a, b, oneway (0 both ways, 1 only a->b, 2 only b->a), name, ref, class, [bends as steps from a]]',
+            'names': inv(names), 'refs': inv(refs), 'classes': inv(classes), 'n': flat_nodes, 'e': out_e}
+    txt = json.dumps(data, separators=(',', ':'))
+    (WEB / 'data' / 'roads.json').write_text(txt)
+    print(f'  {len(ids)} junctions, {len(out_e)} road pieces, {len(names)} road names, {len(refs)} route numbers, {len(txt) / 1e6:.1f} MB')
+
 # --- 2b. walking network ---------------------------------------------------------------------------------
 # Every street and footpath you can walk (no freeways), so walks on the map follow real roads, not straight lines.
 # Split into square cells so a phone downloads only the few cells around a trip.
@@ -443,6 +495,7 @@ def main():
     infra = tabs['infrastructure'].select(['class', 'names', 'geometry']).to_pylist()
     net = build_network(tabs['segment'], places)
     srch = build_places(tabs['segment'], places, divs, infra, net)
+    build_roads(tabs['segment'])
     build_walk(tabs['segment'])
     (WEB / 'data').mkdir(exist_ok=True)
     (WEB / 'data' / 'network.json').write_text(json.dumps(net, separators=(',', ':'), ensure_ascii=False))

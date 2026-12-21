@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0e12">
+<meta name="robots" content="noindex">
+<title>Hamba nami · Update a route from a permit</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="owner.css">
+</head>
+<body>
+<div id="flagbar"></div>
+<div id="map"></div>
+<div id="tapnote" hidden>Tap the map where the route passes</div>
+<main id="panel">
+  <header>
+    <a href="./" class="back" aria-label="Back to Hamba nami">&#8592;</a>
+    <div><h1>Update a route from a permit</h1><p class="fine">For the owner. Riders never see this page.</p></div>
+  </header>
+
+  <section>
+    <h2><span class="n">1</span>Owner key</h2>
+    <div class="row"><input id="key" type="password" autocomplete="current-password" placeholder="Owner key" aria-label="Owner key"><button id="keyBtn" class="btn">Check</button></div>
+    <label class="chk"><input type="checkbox" id="keyKeep"> Remember on this phone</label>
+    <div id="keyMsg" class="msg"></div>
+  </section>
+
+  <section>
+    <h2><span class="n">2</span>The permit</h2>
+    <p class="fine"><span aria-hidden="true">&#128274;</span> The photo is read on this phone and is never sent anywhere. ID numbers, phone numbers and holder names are removed from the text.</p>
+    <label class="btn solid file" for="photo"><span aria-hidden="true">&#128247;</span> Photo of the permit</label>
+    <input id="photo" type="file" accept="image/*" hidden>
+    <div id="ocrMsg" class="msg"></div>
+    <textarea id="text" rows="7" spellcheck="false" aria-label="Route text from the permit" placeholder="Or type the route from the permit, e.g.&#10;FROM MONTCLAIR RANK TO DURBAN CBD RANK&#10;VIA KENYON HOWDEN RD, SOUTH COAST RD, ..."></textarea>
+    <button id="readBtn" class="btn solid">Find the roads</button>
+    <div id="readMsg" class="msg"></div>
+  </section>
+
+  <section id="s-route" hidden>
+    <h2><span class="n">3</span>The route</h2>
+    <select id="which" aria-label="Which route on the permit" hidden></select>
+    <div class="ends">
+      <label>Starts at</label>
+      <div class="row"><input id="from" autocomplete="off" placeholder="Rank or place"><button class="btn ghost" data-tap="from" aria-label="Choose the start on the map">&#128205;</button></div>
+      <div class="opts" id="fromOpts"></div>
+      <label>Ends at</label>
+      <div class="row"><input id="to" autocomplete="off" placeholder="Rank or place"><button class="btn ghost" data-tap="to" aria-label="Choose the end on the map">&#128205;</button></div>
+      <div class="opts" id="toOpts"></div>
+    </div>
+    <label>Roads, in the order the taxi drives them</label>
+    <ol id="items"></ol>
+    <div class="row"><input id="addRoad" autocomplete="off" placeholder="Add a road"><button class="btn ghost" data-tap="point">&#128205; Point</button></div>
+    <div class="opts" id="roadOpts"></div>
+    <div id="infoMsg" class="msg"></div>
+    <label class="chk"><input type="checkbox" id="back" checked> Also the way back (same roads, in reverse)</label>
+    <button id="drawBtn" class="btn solid">Draw the route</button>
+    <div id="drawMsg" class="msg"></div>
+    <ul id="warn" class="warn"></ul>
+  </section>
+
+  <section id="s-publish" hidden>
+    <h2><span class="n">4</span>Publish</h2>
+    <label for="name">Name riders see</label>
+    <input id="name">
+    <label for="replaces">It replaces</label>
+    <select id="replaces"></select>
+    <p class="fine">Riders still see the route marked ESTIMATED until ride recordings confirm it.</p>
+    <button id="pubBtn" class="btn solid">Publish</button>
+    <div id="pubMsg" class="msg"></div>
+  </section>
+
+  <section>
+    <h2>Published routes</h2>
+    <ul id="live" class="live"></ul>
+    <button id="dl" class="btn ghost">Download a copy</button>
+  </section>
+  <p class="fine">Road map: Overture Maps and &copy; OpenStreetMap contributors (ODbL). Photo reading: Tesseract (Apache 2.0), on this phone.</p>
+</main>
+<script src="config.js"></script>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="js/mapstyle.js"></script>
+<script src="js/search.js"></script>
+<script src="js/permit.js"></script>
+<script src="js/owner.js"></script>
+</body>
+</html>

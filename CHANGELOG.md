@@ -1,3 +1,6 @@
+## v0.13.0 - 2026-12-21
+- Owner page: photograph a taxi permit (read on the phone, personal details removed), check the roads it lists, draw the route along the real roads and publish it to every rider; owner key kept in Cloudflare; walking keeps the lit street band
+
 ## v0.12.0 - 2026-12-21
 - Walks follow real streets and footpaths: the planner picks where to stand by distance on foot, and the map lights up the streets you walk along (street data in small squares, kept offline)
 

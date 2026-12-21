@@ -11,6 +11,9 @@ Put it online: see `DEPLOY.md` (Cloudflare, free).
 - `js/app.js`: wires the screens, map, GPS, Go mode, ride recorder, reports, ad slot.
 - `js/planner.js`: the trip planner. Runs on the phone over `data/network.json` (taxi lines). Tested by `tests/web/`.
 - `js/walk.js`: walking along real streets and footpaths (`data/walk/`, ~2 km squares fetched only around a trip and kept offline). The planner uses it to pick where to stand by distance on foot, and the map draws each walk along the streets.
+- `owner.html`, `owner.css`, `js/owner.js`, `js/permit.js`: the owner page. A permit photo is read on the phone (`vendor/tesseract/`, loaded only there),
+  ID/phone numbers and names are removed, the listed roads are found in order and drawn along `data/roads.json`, then published
+  to `/api/lines` with the owner key (see `DEPLOY.md`). The app merges published routes over `data/network.json`.
 - `js/search.js`: place search over `data/places.json` (suburbs, ranks, streets, stations, places). No key, works offline.
 - `js/mapstyle.js`: our dark map style for the tiles in `tiles/`. Any MapLibre style can replace it via `config.js` (see `config.example.js`).
 - `vendor/`: MapLibre GL JS 5 (BSD licence). `fonts/`: Noto Sans (OFL).

@@ -157,7 +157,7 @@
     const groups = new Map(), ridesOf = o => o.legs.filter(l => l.t === 'ride');
     kept.forEach(o => {
       const rs = ridesOf(o);
-      rs.forEach(l => { l.towards = [l.toward]; l.lines = [l.lineName]; });
+      rs.forEach(l => { l.towards = [l.toward]; l.lines = [l.lineName]; l.permit = l.status === 'permit'; });
       const k = o.walkOnly ? 'walk' : rs.map((l, i) => (i === rs.length - 1 ? l.toward : '*') + '@' + l.boardRoad + '>' + l.alightRoad).join('|');
       const g = groups.get(k);
       if (!g) { groups.set(k, o); return; }
@@ -165,6 +165,7 @@
       ridesOf(other).forEach((l, i) => {
         l.towards.forEach(x => { if (!kr[i].towards.includes(x)) kr[i].towards.push(x); });
         l.lines.forEach(x => { if (!kr[i].lines.includes(x)) kr[i].lines.push(x); });
+        if (l.permit) kr[i].permit = true;                                        // one of these taxis follows a permit route
       });
       groups.set(k, keep);
     });
@@ -204,6 +205,15 @@
     return [...out.values()].sort((x, y) => x.d - y.d);
   }
 
-  const api = { prepare, plan, nearby, nearest, dist, slice, WALK_MAX, STREET };
+  /* routes the owner published from taxi permits (owner.html) replace the estimated lines they name */
+  function withPublished(net, extra) {
+    const good = (extra || []).filter(l => l && l.id && Array.isArray(l.coords) && l.coords.length >= 2 && Array.isArray(l.roads) &&
+      Array.isArray(l.names) && l.names.length === l.coords.length);
+    if (!good.length) return net;
+    const gone = new Set(); good.forEach(l => { gone.add(l.id); (l.replaces || []).forEach(id => gone.add(id)); });
+    return Object.assign({}, net, { lines: net.lines.filter(l => !gone.has(l.id)).concat(good) });
+  }
+
+  const api = { prepare, plan, nearby, nearest, dist, slice, withPublished, WALK_MAX, STREET };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HNPlanner = api;
 })(this);

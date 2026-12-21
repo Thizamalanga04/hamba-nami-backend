@@ -1,11 +1,22 @@
-// Cloudflare hosting: the web/ folder is the whole app (static files, no server code).
+// Cloudflare hosting (free plan). The web/ folder is the whole app; worker/index.js only answers /api/ (routes the owner
+// publishes from taxi permits, kept in one Durable Object with built-in storage: nothing to create by hand).
 // Live at https://hamba-nami-backend.fragrant-frog-1e5f.workers.dev . Cloudflare Workers Builds deploys every push to main (npx wrangler deploy).
+// The owner key is a secret set in the Cloudflare dashboard (Settings > Variables and Secrets > OWNER_KEY), never in this repo.
 {
   "name": "hamba-nami-backend",
+  "main": "worker/index.js",
   "workers_dev": true,
   "preview_urls": false,
   "compatibility_date": "2026-12-01",
+  "keep_vars": true,
   "assets": {
-    "directory": "./web"
-  }
+    "directory": "./web",
+    "binding": "ASSETS"
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "STORE", "class_name": "RouteStore" }]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["RouteStore"] }
+  ]
 }

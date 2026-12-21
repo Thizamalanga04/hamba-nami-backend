@@ -1,0 +1,1 @@
+{ "private": true, "type": "module", "description": "Hamba nami Cloudflare Worker: serves web/ and keeps the routes the owner publishes from permits." }

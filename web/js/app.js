@@ -427,7 +427,8 @@ function renderPlan() {
     $('via').innerHTML = o.walkOnly ? 'It is close enough to walk.' : r.map((l, i) => `${i === 0 ? 'Stand on <b>' + esc(l.boardRoad || 'the main road') + '</b>, t' : 'Change on <b>' + esc(l.boardRoad || 'the main road') + '</b>, t'}ake a taxi toward <b>${esc(towardText(l))}</b>`).join('. ') + '.';
     $('tag').innerHTML = (S.sel === 0 ? esc(PREF[S.pref]) : '') + (o.walkOnly ? '' : ' <span class="est">ESTIMATED</span>');
     $('strip').innerHTML = stripHTML(o, false);
-    $('also').textContent = !o.walkOnly && r[0].lines && r[0].lines.length > 1 ? r[0].lines.length + ' taxi lines pass where you stand' : '';
+    $('also').textContent = o.walkOnly ? '' : [r[0].lines && r[0].lines.length > 1 ? r[0].lines.length + ' taxi lines pass where you stand' : '',
+      r.some(l => l.permit) ? 'Route taken from a taxi permit' : ''].filter(Boolean).join(' \u00b7 ');
     $('alts').innerHTML = S.opts.length > 1 ? S.opts.map((x, i) => { const rr = rides(x);
       return `<div class="alt ${i === S.sel ? 'sel' : ''}" data-i="${i}" role="button" tabindex="0" aria-pressed="${i === S.sel}"><div class="t">${x.walkOnly ? 'Walk' : rr.length + '<small>' + (rr.length === 1 ? 'taxi' : 'taxis') + '</small>'}</div><div class="d"><div class="v">${esc(summary(x))}</div><div class="g">${i === 0 ? esc(PREF[S.pref]) + ' \u00b7 ' : ''}${x.walkOnly ? 'No taxi' : x.changes ? plural(x.changes, 'change') : 'No changes'}</div>${stripHTML(x, true)}</div></div>`; }).join('') : '';
     $('alts').querySelectorAll('.alt').forEach(a => { a.onclick = () => { S.sel = +a.dataset.i; renderPlan(); }; a.onkeydown = e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), a.click()); });
@@ -618,6 +619,7 @@ function about() {
   modal('About Hamba nami', `<p><b>Find the taxi you need, without asking anyone.</b> Search where you want to go and Hamba nami shows which road to stand on, which taxi to take, where to change and where to get off.</p>
     <p><b>The routes are estimates.</b> Minibus taxi routes in Durban south are not published anywhere, so we worked them out from road maps: taxis keep to main roads like Kenyon Howden Road and South Coast Road. Real rides fix the mistakes. If a route is wrong, tap the warning button while riding, or record your ride.</p>
     <p><b>Your privacy.</b> Your location stays on your phone. Ride recordings are only made if you say yes, and only sent if you send them. Recording is <b>${rec ? 'on' : 'off'}</b>.</p>
+    <p><small>Taxi owner or association? <a href="owner.html">Update a route from a permit</a>.</small></p>
     <p><small>Map data: Overture Maps and © OpenStreetMap contributors (ODbL). Map engine: MapLibre. Ranks shown are from public map data and are not yet checked. Version <span id="ver">…</span>.</small></p>`,
     [{ label: rec ? 'Turn recording off' : 'Turn recording on', fn: () => { store.set('rec', !rec); toast('Ride recording ' + (rec ? 'off' : 'on')); } },
      last ? { label: 'Send last ride', solid: true, fn: () => sendRide(last) } : { label: 'Close', solid: true }]);
@@ -626,8 +628,12 @@ function about() {
 
 /* ---------------- start ---------------- */
 async function main() {
+  // routes the owner updated from taxi permits (owner.html), fetched alongside the map's routes; if slow or missing, the mapped routes are used
+  const published = Promise.race([fetch('api/lines', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)), new Promise(ok => setTimeout(() => ok(null), 3000))]).catch(() => null);
   try { NET = await (await fetch('data/network.json')).json(); }
   catch (e) { modal('Could not load taxi routes', '<p>Check your internet connection and try again.</p>', [{ label: 'Try again', solid: true, fn: () => location.reload() }]); return; }
+  const pub = await published;
+  if (pub && Array.isArray(pub.lines)) NET = P.withPublished(NET, pub.lines);
   G = P.prepare(NET);
   history.replaceState({ hn: null }, '');
   initMap();

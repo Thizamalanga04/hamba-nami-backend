@@ -4,6 +4,8 @@
 and it shows which road to stand on, which taxi to take, where to change and where to get off. Map tiles, search and the
 trip planner all run from our own files (Overture Maps / OpenStreetMap data), so there is no map bill and no API key.
 Taxi lines are ESTIMATED from the road network until riders' recordings confirm them. Details: `web/README.md`.
+The owner page (`web/owner.html`) turns a taxi permit photo into a route on the real roads and publishes it to every
+rider (`worker/`, Cloudflare free plan, owner key = `OWNER_KEY` secret). The photo is read on the phone and never uploaded.
 
 Rebuild the map data: `pip install -r requirements-map.txt` (+ tippecanoe), then `python3 scripts/build_map.py`.
 Tests: `python3 -m pytest -q` and `node --test tests/web/*.test.js`. Ship: `scripts/release.sh "what changed"`.
