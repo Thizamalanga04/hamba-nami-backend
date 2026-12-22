@@ -1,0 +1,725 @@
+/* Rider app: first-run intro, menu, profile and sign-in (js/app/intro.js, menu.js, account.js). Uses the tokens in
+   base.css. The intro is the one bright screen in a dark app: black on yellow, like a taxi rank sign. */
+:root {
+  --intro-yellow: #ffce00; /* black text on it: 14:1 */
+  --intro-ink: #000;
+  --intro-err: #7a0b00; /* on the yellow: 8.7:1 */
+  --err: #ff8a84; /* on --card: 7.4:1 */
+}
+
+/* ---------- the first-run intro (html.intro, set by js/boot.js before the first paint) ---------- */
+#intro {
+  display: none;
+}
+html.intro,
+html.intro body {
+  background: var(--intro-yellow);
+}
+/* The app behind the intro is not drawn (it still loads): from the very first paint, before intro.js has made it
+   inert. Dialogs and messages stay, so a question or a "location is off" message can still show over the intro. */
+html.intro body > :not(#intro, dialog, #toast, #sr-polite, #sr-alert) {
+  visibility: hidden;
+}
+html.intro #intro {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-toast) - 1); /* over the whole app, under its messages */
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(var(--safe-t) + var(--sp-3)) var(--sp-5) calc(var(--safe-b) + var(--sp-4));
+  background: var(--intro-yellow);
+  color: var(--intro-ink);
+  color-scheme: light;
+}
+#intro :focus-visible {
+  outline-color: var(--intro-ink);
+}
+#intro-step {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.intro-msg {
+  margin: 0 auto;
+  max-width: 480px;
+  text-align: center;
+  font-weight: 700;
+}
+.intro-msg:not(:empty) {
+  padding-top: var(--sp-3);
+}
+
+/* step 1: the name in the middle, the buttons below it. Three rows, the name in the middle one, so the name does
+   not move when the buttons appear. */
+.intro-hello {
+  flex: 1;
+  display: grid;
+  grid-template-rows: 1fr auto 1fr;
+  justify-items: center;
+  text-align: center;
+}
+.intro-mark {
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: intro-rise 700ms var(--ease) both;
+}
+.intro-taxi {
+  font-size: 64px;
+}
+.intro-word {
+  margin: var(--sp-2) 0 0;
+  font-size: clamp(38px, 13vw, 64px);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+.intro-word:focus {
+  outline: none; /* focused by the code to start screen readers here, never by Tab */
+}
+.intro-line {
+  margin: var(--sp-3) 0 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+.intro-act {
+  grid-row: 3;
+  align-self: end;
+  width: 100%;
+  max-width: 420px;
+  display: grid;
+  gap: var(--sp-3);
+  animation: fade-in 400ms var(--ease);
+}
+.intro-who {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  margin: 0;
+  font-weight: 600;
+}
+.intro-who .ic {
+  font-size: 20px;
+}
+@keyframes intro-rise {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intro-mark,
+  .intro-act {
+    animation: none;
+  }
+}
+
+/* the intro's buttons: solid black, or a black outline */
+#intro .btn {
+  width: 100%;
+  min-height: 52px;
+  font-size: var(--fs-lg);
+}
+#intro .btn .ic {
+  font-size: 22px;
+}
+.btn.ink {
+  background: var(--intro-ink);
+  color: #fff;
+}
+.btn.outline {
+  background: transparent;
+  color: var(--intro-ink);
+  box-shadow: inset 0 0 0 2px var(--intro-ink);
+}
+#intro .btn.small {
+  width: auto;
+  min-height: var(--tap);
+  padding: 0 var(--sp-4);
+  font-size: var(--fs-md);
+}
+
+/* steps 2 and 3: a page with a back arrow */
+.intro-page {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.intro-bar {
+  margin-left: calc(-1 * var(--sp-2));
+}
+.intro-back {
+  width: var(--tap);
+  height: var(--tap);
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  font-size: 24px;
+}
+.intro-page .intro-who {
+  justify-content: flex-start;
+}
+.intro-page h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1.15;
+}
+.intro-page h1:focus {
+  outline: none;
+}
+.intro-lead {
+  margin: 0;
+}
+.intro-wide {
+  margin-top: var(--sp-2);
+}
+
+/* step 3: what the app may use, one row each */
+.perms {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.perm {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.2);
+}
+.perm-ic {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-sm);
+  background: var(--intro-ink);
+  color: var(--intro-yellow);
+  font-size: 22px;
+}
+.perm-t {
+  flex: 1;
+  min-width: 0;
+}
+.perm-title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 800;
+}
+.perm-why {
+  margin: 2px 0 0;
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+.perm-ctl {
+  flex: none;
+}
+.perm-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: var(--tap);
+  font-weight: 800;
+}
+.perm-state .ic {
+  font-size: 20px;
+}
+.perm-state:focus {
+  outline: none;
+}
+
+/* ---------- on/off switches (the intro's, and the menu's rows) ---------- */
+.switch {
+  width: 64px;
+  height: var(--tap);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+}
+.switch-ui {
+  /* colours for the dark menu; the intro sets its own below */
+  --sw: var(--mute);
+  --sw-on: var(--route);
+  --sw-knob-on: var(--on-route);
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 30px;
+  border-radius: var(--r-pill);
+  box-shadow: inset 0 0 0 2px var(--sw);
+}
+.switch-ui::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--sw);
+  transition: transform var(--t-fast) var(--ease);
+}
+[aria-checked='true'] > .switch-ui {
+  background: var(--sw-on);
+  box-shadow: none;
+}
+[aria-checked='true'] > .switch-ui::after {
+  transform: translateX(22px);
+  background: var(--sw-knob-on);
+}
+#intro .switch-ui {
+  --sw: var(--intro-ink);
+  --sw-on: var(--intro-ink);
+  --sw-knob-on: var(--intro-yellow);
+}
+
+/* ---------- the log-in panel (the intro's log-in step and the sign-in sheet) ---------- */
+.login {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.login-create {
+  width: 100%;
+  background: var(--route);
+  color: var(--on-route);
+}
+/* second to "Create account": outlined, for riders who made an account before */
+.login-key {
+  width: 100%;
+  min-height: 52px;
+  background: transparent;
+  color: var(--route);
+  box-shadow: inset 0 0 0 2px var(--route);
+}
+.login-key .ic {
+  font-size: 24px;
+}
+.login [aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: progress;
+}
+.login-what,
+.login-hint {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--mute);
+}
+.login-h {
+  margin: var(--sp-4) 0 0;
+  font-size: var(--fs-lg);
+  font-weight: 800;
+}
+.login-new {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.login-label {
+  margin-top: var(--sp-1);
+  font-weight: 700;
+}
+.login-input {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 var(--sp-3);
+  border: 2px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--card-2);
+  font-size: 17px; /* 16 px or more: phones do not zoom in when it is tapped */
+}
+.login-input:focus {
+  border-color: var(--route);
+}
+.login-input[aria-invalid='true'] {
+  border-color: var(--err);
+}
+.field-err {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--err);
+}
+.field-err:empty {
+  display: none;
+}
+.login-check {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--tap);
+  margin-top: var(--sp-1);
+  font-weight: 600;
+  cursor: pointer;
+}
+.login-check input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--route);
+}
+.login-create {
+  margin-top: var(--sp-2);
+}
+.login-msg {
+  margin: 0;
+  font-weight: 700;
+}
+.login-msg.err {
+  color: var(--err);
+}
+.login-none {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  margin: 0;
+}
+.login-none .ic {
+  margin-top: 2px;
+  font-size: 22px;
+}
+
+/* the panel on the yellow intro */
+#intro .login-create {
+  background: var(--intro-ink);
+  color: #fff;
+}
+#intro .login-key {
+  color: var(--intro-ink);
+  box-shadow: inset 0 0 0 2px var(--intro-ink);
+}
+#intro .login-what,
+#intro .login-hint {
+  color: var(--intro-ink);
+}
+#intro .login-input {
+  border-color: var(--intro-ink);
+  background: #fff;
+}
+#intro .login-input:focus {
+  outline: 3px solid var(--intro-ink);
+  outline-offset: 1px;
+}
+#intro .login-input[aria-invalid='true'] {
+  border-color: var(--intro-err);
+}
+#intro .field-err,
+#intro .login-msg.err {
+  color: var(--intro-err);
+}
+#intro .login-check input {
+  accent-color: var(--intro-ink);
+}
+
+/* ---------- the sign-in sheet (a bottom sheet on phones, like the app's other questions) ---------- */
+dialog.signin {
+  width: 100%;
+  max-width: 520px;
+  max-height: 92vh;
+  margin: auto auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-2);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+dialog.signin[open] {
+  animation: rise var(--t-med) var(--ease);
+}
+dialog.signin::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+.signin-in {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3) 18px calc(18px + var(--safe-b));
+}
+.signin-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.signin-top h2 {
+  margin: 0;
+  font-size: var(--fs-xl);
+}
+.signin-top h2:focus {
+  outline: none;
+}
+.signin-why {
+  margin: 0 0 var(--sp-2);
+  color: #d3d9e2;
+}
+.signin-later {
+  width: 100%;
+  margin-top: var(--sp-2);
+}
+@media (min-width: 700px) {
+  dialog.signin {
+    margin: auto;
+    border-radius: var(--r-xl);
+  }
+}
+
+/* ---------- the menu: a panel from the left ---------- */
+dialog.drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(88vw, 360px);
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0 var(--r-xl) var(--r-xl) 0;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+dialog.drawer[open] {
+  animation: drawer-in var(--t-med) var(--ease);
+}
+dialog.drawer::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+/* fills the panel, so a click on the <dialog> itself can only be on the dimmed area beside it */
+.drawer-in {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: calc(var(--safe-t) + var(--sp-3)) var(--sp-4) calc(var(--safe-b) + var(--sp-3))
+    max(var(--sp-4), env(safe-area-inset-left));
+}
+#menu-page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.drawer .icon-btn {
+  width: var(--tap);
+  height: var(--tap);
+  color: var(--mute);
+}
+.mtop {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--tap);
+}
+.mtop h2 {
+  flex: 1;
+  margin: 0;
+  font-size: clamp(var(--fs-lg), 5.4vw, var(--fs-xl));
+}
+.mtop h2:focus {
+  outline: none;
+}
+.mclose {
+  margin-left: auto;
+}
+.mwho {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.avatar {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #000;
+  font-size: 22px;
+  font-weight: 800;
+}
+.mwho-t {
+  min-width: 0;
+}
+.mwho-t b,
+.mwho-t small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mwho-t b {
+  font-size: var(--fs-lg);
+  white-space: nowrap;
+}
+.mwho-t small {
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  color: var(--mute);
+}
+.mwho.big {
+  margin-top: var(--sp-3);
+}
+.mwho.big .avatar {
+  width: 64px;
+  height: 64px;
+  font-size: 28px;
+}
+.mwide {
+  width: 100%;
+  margin: var(--sp-4) 0 var(--sp-2);
+}
+.mlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 10px var(--sp-1);
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font-size: var(--fs-md);
+  font-weight: 650;
+  text-align: left;
+  text-decoration: none;
+}
+.mrow:hover,
+.mrow:active {
+  background: var(--card-2);
+}
+.mrow > .ic {
+  font-size: 22px;
+  color: var(--gold);
+}
+.mt {
+  flex: 1;
+  min-width: 0;
+}
+.mt small {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--mute);
+}
+.mfoot {
+  margin-top: auto;
+  padding-top: var(--sp-4);
+}
+.mfoot .mrow {
+  border-bottom: 0;
+}
+.mver {
+  margin: 0 0 var(--sp-1);
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--mute);
+}
+/* the panel's messages: like the app's toast, kept in view at the bottom of the panel */
+.mmsg {
+  margin: 0;
+}
+.mmsg:not(:empty) {
+  position: sticky;
+  bottom: var(--sp-3);
+  margin-top: var(--sp-3);
+  padding: 10px var(--sp-4);
+  border-radius: var(--r-md);
+  background: #fff;
+  color: #000;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  box-shadow: var(--shadow-1);
+}
+
+/* profile & settings */
+.pname {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-top: var(--sp-4);
+}
+.pname-row {
+  display: flex;
+  gap: var(--sp-2);
+}
+.pname-row .login-input {
+  flex: 1;
+  min-width: 0;
+}
+.pname-row .btn {
+  flex: none;
+  min-height: var(--tap);
+}
+.pfacts {
+  display: grid;
+  gap: var(--sp-3);
+  margin: var(--sp-4) 0;
+}
+.pfacts dt {
+  font-size: var(--fs-sm);
+  color: var(--mute);
+}
+.pfacts dd {
+  margin: 2px 0 0;
+  font-weight: 650;
+}
+.pbtns {
+  display: grid;
+  gap: var(--sp-2);
+  margin: var(--sp-4) 0 var(--sp-3);
+}
+.pgives-lead {
+  margin: var(--sp-4) 0 var(--sp-2);
+  font-weight: 650;
+}
+.pgives {
+  display: grid;
+  gap: var(--sp-3);
+  margin: 0 0 var(--sp-3);
+  padding: 0;
+  list-style: none;
+}
+.pgives li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.pgives .ic {
+  font-size: 22px;
+  color: var(--gold);
+}

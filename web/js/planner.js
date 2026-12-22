@@ -34,9 +34,17 @@ export { dist };
  */
 
 /**
- * How sure we are of a line: 'estimated' (drawn from the road map), 'permit' (from a taxi permit, published by the
- * owner) or 'confirmed' (by riders' recordings). Riders must always see 'estimated' lines marked as ESTIMATED.
- * @typedef {'estimated' | 'permit' | 'confirmed'} LineStatus
+ * Where a line comes from: 'estimated' (drawn from the road map), 'permit' or 'verified' (published by the owner from a
+ * taxi permit; 'verified' once the owner went through the permit checklist) or 'confirmed' (a way riders suggested and
+ * voted for, published by the owner). How sure the app says it is also depends on riders' votes (`review`):
+ * js/app/status.js puts the two together. Riders must always see 'estimated' lines marked as ESTIMATED.
+ * @typedef {'estimated' | 'permit' | 'verified' | 'confirmed'} LineStatus
+ */
+
+/**
+ * What riders decided about a line by peer review (GET /api/lines "reviews"): 'open' while they have not decided,
+ * 'confirmed' or 'disputed' once they have; y riders said yes, n said not this way.
+ * @typedef {{ s: 'none' | 'open' | 'confirmed' | 'disputed', y: number, n: number }} LineReview
  */
 
 /**
@@ -56,7 +64,10 @@ export { dist };
  * @property {string[]} roads road names ('' = unnamed)
  * @property {Array<[number, number]>} [nostop] point index ranges [first, last) on a freeway: no getting on or off
  * @property {string[]} [replaces] published lines only: ids of the estimated lines they replace
- * @property {{listed: string[], published?: string}} [permit] published lines only: the roads the permit lists
+ * @property {{listed: string[], published?: string, validUntil?: string}} [permit] published permit lines only: the
+ *   roads the permit lists, the day it was published and the last month the permit is valid ('YYYY-MM', or '')
+ * @property {'riders'} [source] published 'confirmed' lines: riders suggested this way and voted for it
+ * @property {LineReview} [review] what riders decided about it, when they voted (set by withPublished)
  * @property {string} [fromName] where it starts, ready to show (set by withPublished)
  * @property {string} [toName] where it ends, ready to show (set by withPublished)
  */
@@ -89,6 +100,7 @@ export { dist };
  * @property {string[]} [towards] every sign that does this ride (any of those taxis will do); towards[0] is toward
  * @property {string[]} [lines] ids of every line that does this ride
  * @property {boolean} [permit] one of those lines follows a taxi permit
+ * @property {boolean} [disputed] riders say the line (`line`) may be wrong: such options rank after the others
  * @property {string[]} [via] main roads along the ride, in order
  * @property {string} [boardRoad] road name where you get on
  * @property {string} [alightRoad] road name where you get off
@@ -184,6 +196,9 @@ const CHANGE_SAVES = 300; // a change is only offered if it saves more walking t
 // (At 30 m, Woodlands to Chatsworth still showed two options boarding at one corner and getting off 39 m apart.)
 const SAME_SPOT = 50;
 const MAX_OPTIONS = 3;
+// added to an option's score for each taxi line riders dispute: larger than any real difference between options, so
+// every other way ranks first; the option is still offered when there is no other way
+const DISPUTED_PENALTY = 1e6;
 
 /** @param {LngLat | number[]} p @returns {XY} */
 const toXY = p => [p[0] * KX, p[1] * KY];
@@ -443,7 +458,8 @@ function rideLeg(L, a, b) {
     atHubTo: L.length - b.s < AT_HUB ? L.to : null,
     towards: [L.toward],
     lines: [L.id],
-    permit: L.status === 'permit',
+    permit: L.status === 'permit' || L.status === 'verified',
+    disputed: !!(L.review && L.review.s === 'disputed'),
   };
 }
 
@@ -474,6 +490,9 @@ function makeOption(allLegs) {
 /** @param {Option} o */
 const ridesOf = o => o.legs.filter(l => l.t === 'ride');
 
+/** Does a taxi of this option ride a line riders dispute? @param {Option} o */
+const isDisputed = o => ridesOf(o).some(l => l.disputed);
+
 /**
  * Lower is better. Internal only: the rider sees the order, never these numbers.
  * @param {Option} o
@@ -485,9 +504,10 @@ function score(o, pref) {
   const r = o.ride;
   const longWalk = Math.max(0, w - 800) * 3;
   if (o.walkOnly) return pref === 'walk' ? 1e5 + w : -1; // it's close: walking first, taxis as alternatives
-  if (pref === 'walk') return w * 10 + c * 1500 + r * 0.05;
-  if (pref === 'short') return r + w * 1.5 + c * 800;
-  return c * 100000 + w * 2 + longWalk + r * 0.1; // 'change' (default): fewest changes first
+  const doubt = ridesOf(o).filter(l => l.disputed).length * DISPUTED_PENALTY;
+  if (pref === 'walk') return doubt + w * 10 + c * 1500 + r * 0.05;
+  if (pref === 'short') return doubt + r + w * 1.5 + c * 800;
+  return doubt + c * 100000 + w * 2 + longWalk + r * 0.1; // 'change' (default): fewest changes first
 }
 
 /* ---------- planning a trip ---------- */
@@ -563,8 +583,8 @@ export function plan(G, O, T, pref, W) {
   });
   options.push(...oneTaxi(G, trip), ...twoTaxis(G, trip));
 
-  // a change is pointless if one taxi does it with about the same walking
-  const directs = options.filter(o => o.changes === 0 && !o.walkOnly);
+  // a change is pointless if one taxi does it with about the same walking (one riders say may be wrong does not count)
+  const directs = options.filter(o => o.changes === 0 && !o.walkOnly && !isDisputed(o));
   const worthIt = options.filter(o => o.changes === 0 || !directs.some(d => d.walk <= o.walk + CHANGE_SAVES));
 
   const choices = mergeSameSpots(mergeSameRoads(worthIt));
@@ -770,15 +790,17 @@ export function nearby(G, p, radius) {
 /* ---------- routes published by the owner ---------- */
 
 /**
- * Routes the owner published from taxi permits (owner.html, served by /api/lines) replace the estimated lines they
- * name. They arrive over the network, so each one is checked here: a broken or odd line is dropped, never fatal.
- * Every line of the result, estimated or published, gets fromName and toName ready to show, so the app never has
- * to look a stop up by id (a published route may start or end away from every known stop: from/to are then null).
+ * Routes the owner published (owner.html, served by /api/lines) replace the estimated lines they name, and each line
+ * gets what riders decided about it by vote (`review`). Both arrive over the network, so each one is checked here: a
+ * broken or odd line or review is dropped, never fatal. Every line of the result, estimated or published, gets fromName
+ * and toName ready to show, so the app never has to look a stop up by id (a published route may start or end away from
+ * every known stop: from/to are then null).
  * @param {Network} net
  * @param {unknown} extra the published lines, as received
+ * @param {unknown} [reviews] what riders decided about each line, by line id (GET /api/lines "reviews"), as received
  * @returns {Network} a new network (net itself is not changed)
  */
-export function withPublished(net, extra) {
+export function withPublished(net, extra, reviews) {
   /** @type {Map<string, string>} */
   const stopNames = new Map(net.stops.map(s => [s.id, s.name]));
   /** @type {Line[]} */
@@ -794,8 +816,46 @@ export function withPublished(net, extra) {
   });
   /** @type {Line[]} */
   const kept = net.lines.filter(l => !gone.has(l.id)).map(l => ({ ...l, ...displayNames(l, stopNames) }));
-  return { ...net, lines: kept.concat(published) };
+  const byLine = reviews && typeof reviews === 'object' ? /** @type {Record<string, unknown>} */ (reviews) : {};
+  return {
+    ...net,
+    lines: kept.concat(published).map(l => {
+      const review = Object.prototype.hasOwnProperty.call(byLine, l.id) ? cleanReview(byLine[l.id]) : null;
+      return review ? { ...l, review } : l;
+    }),
+  };
 }
+
+const REVIEW_STATES = ['none', 'open', 'confirmed', 'disputed'];
+/** @param {unknown} n */
+const riders = n => (Number.isInteger(n) && /** @type {number} */ (n) >= 0 ? /** @type {number} */ (n) : 0);
+
+/**
+ * What riders decided about a line, as received from the server, or null when it is not one.
+ * @param {unknown} raw
+ * @returns {LineReview | null}
+ */
+export function cleanReview(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const { s, y, n } = /** @type {Record<string, unknown>} */ (raw);
+  if (!REVIEW_STATES.includes(/** @type {string} */ (s))) return null;
+  return { s: /** @type {LineReview['s']} */ (s), y: riders(y), n: riders(n) };
+}
+
+/**
+ * Where a published line comes from. The server stored only permit routes before v0.15, so anything else it sends is
+ * one: 'confirmed' needs riders as its source (a way riders suggested), never an assumption.
+ * @param {any} raw
+ * @returns {LineStatus}
+ */
+function publishedStatus(raw) {
+  if (raw.status === 'verified') return 'verified';
+  if (raw.status === 'confirmed' && raw.source === 'riders') return 'confirmed';
+  return 'permit';
+}
+
+/** A permit's last valid month, 'YYYY-MM', or '' when it has none we can read. @param {unknown} value */
+const month = value => (typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value) ? value : '');
 
 /** @param {unknown} value @returns {string} */
 const text = value => (typeof value === 'string' ? value.trim() : '');
@@ -834,6 +894,8 @@ function cleanPublished(raw, stopNames) {
   const path = coords.map(c => [c[0], c[1]]);
   let length = 0;
   for (let i = 1; i < path.length; i++) length += dist(path[i - 1], path[i]);
+  const status = publishedStatus(raw);
+  const permit = raw.permit || {};
   /** @type {Line} */
   const line = {
     id,
@@ -843,15 +905,21 @@ function cleanPublished(raw, stopNames) {
     name: text(raw.name),
     toward: text(raw.toward),
     via: textList(raw.via),
-    status: 'permit', // the server only stores permit routes; riders confirm lines, not the owner page
+    status,
     length_m: Math.round(length),
     coords: path,
     names: names.slice(),
     roads: roads.map(text),
     nostop,
     replaces: textList(raw.replaces),
-    permit: { listed: textList(raw.permit && raw.permit.listed), published: text(raw.permit && raw.permit.published) },
   };
+  if (status === 'confirmed') line.source = 'riders';
+  else
+    line.permit = {
+      listed: textList(permit.listed),
+      published: text(permit.published),
+      validUntil: month(permit.validUntil),
+    };
   const shown = displayNames(line, stopNames);
   if (!line.toward) line.toward = shown.toName;
   if (!line.name) line.name = shown.fromName + ' \u2192 ' + shown.toName;

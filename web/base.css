@@ -345,3 +345,70 @@ dialog#dialog h2 {
     opacity: 0;
   }
 }
+
+/* --- updates and installing (js/app/updates.js, js/shared/install.js) --- */
+
+/* Messages use the screen's width (up to their max-width), not only the half right of the middle where they start:
+   longer messages ("This browser cannot check for updates, …") stay two or three lines, not five. */
+.toast {
+  width: max-content;
+}
+/* The message's button (Update, What's new): a 48 px tall target, without making the message itself taller */
+.toast button {
+  position: relative;
+}
+.toast button::after {
+  content: '';
+  position: absolute;
+  inset: calc((36px - var(--tap)) / 2) -8px;
+}
+
+/* "Install Hamba nami": the steps for this phone, each with a picture of the button to look for */
+.howto {
+  display: grid;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.howto li {
+  display: grid;
+  grid-template-columns: var(--tap) 1fr;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--tap);
+}
+.howto-ic {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  border-radius: 50%;
+  background: var(--card-2);
+  color: var(--route);
+  font-size: 24px;
+}
+.howto b {
+  white-space: nowrap;
+}
+
+/* "What's new": one line per new thing, a gold star before each */
+.news {
+  display: grid;
+  gap: var(--sp-3);
+  margin: var(--sp-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.news li {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: var(--sp-3);
+  align-items: start;
+}
+.news .ic {
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  color: var(--gold);
+}

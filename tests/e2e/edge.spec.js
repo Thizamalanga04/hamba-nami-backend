@@ -9,6 +9,11 @@ test.describe('without location', () => {
     await expect(page.locator('#locCard')).toContainText('Find taxis near you');
     await expect(page.locator('#nearCap')).toHaveText('Taxi routes mapped so far');
     await expect(page.locator('#near .li').first()).toBeVisible();
+    // a line and the one back the other way are one row, each saying how sure it is
+    const rows = await page.locator('#near .li b').allTextContents();
+    const pairs = rows.map(r => r.split(' ↔ ').sort().join('|'));
+    expect(new Set(pairs).size).toBe(rows.length);
+    await expect(page.locator('#near .li .tagx')).toHaveCount(rows.length);
   });
 
   test('a trip still plans once you search where you start', async ({ page }) => {

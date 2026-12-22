@@ -145,3 +145,18 @@ export async function nameNear(p) {
   const hit = closest(places, p, 'rb', NAME_NEAR_RANK) || closest(places, p, 's', NAME_NEAR_SUBURB);
   return hit ? hit.name : null;
 }
+
+/**
+ * A taxi line by its id, for rider reviews and feedback: a published route first (it takes the place of an
+ * estimated line), then an estimated line from data/network.json.
+ * @param {string} id
+ * @param {Line[]} published the routes published now
+ * @returns {Promise<{ line: Line, published: boolean } | null>} null when no line has that id (or none could load)
+ */
+export async function findLine(id, published) {
+  const live = published.find(line => line.id === id);
+  if (live) return { line: live, published: true };
+  const network = await loadNetwork().catch(() => null);
+  const estimated = network?.lines.find(line => line.id === id);
+  return estimated ? { line: estimated, published: false } : null;
+}

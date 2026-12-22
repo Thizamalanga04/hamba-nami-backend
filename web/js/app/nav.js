@@ -1,5 +1,6 @@
 /* Moving between screens, in step with the phone's Back button.
-   Screens: home -> search / pick (choose on map) -> preview (route options) -> ride (Go mode).
+   Screens: home -> search / pick (choose on map) -> preview (route options) -> ride (Go mode); review (Check routes)
+   opens from the menu or a route.
    Every forward move adds a browser history entry, so Android's Back, the browser's Back, Escape and the app's own
    back arrow all do the same thing. An open dialog also takes one entry: Back closes the dialog first. */
 import { $ } from '../shared/dom.js';
@@ -18,6 +19,7 @@ const BACK_TO = {
     return 'home';
   },
   ride: () => 'preview',
+  review: () => S.review.returnTo, // set by views/review.js: the list, or where Check routes was opened from
 };
 
 /** @type {Partial<Record<View, () => void>>} */

@@ -20,12 +20,14 @@ import { fileURLToPath } from 'node:url';
 export const WEB_DIR = fileURLToPath(new URL('../web/', import.meta.url));
 
 const PAGES = ['index.html', 'owner.html'];
-/** Packed even though no page links to them: the home address, the pages, the taxi lines, the install icons. */
+/** Packed even though no page links to them: the home address, the pages, the taxi lines, the version and its notes
+    (so What's new opens with no signal, and always matches the version running), the install icons. */
 const ALWAYS = [
   './',
   ...PAGES,
   'data/network.json',
   'version.json',
+  'whats-new.json',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'manifest.webmanifest',

@@ -6,9 +6,10 @@ import { fitTrip } from '../camera.js';
 import { startGPS } from '../gps.js';
 import { isMapReady } from '../mapview.js';
 import { focusOnOpen } from '../nav.js';
-import { isEstimated, origin, plan, planIsStale, planVersion } from '../planning.js';
+import { origin, plan, planIsStale, planVersion, routeStatus } from '../planning.js';
 import { registerView } from '../render.js';
 import { S } from '../state.js';
+import { statusBadge } from '../status.js';
 import { changesText, PREFERENCES, rides, summary, towardText, tripIcons } from '../trip.js';
 
 /** @typedef {import('../../planner.js').Option} Option */
@@ -38,25 +39,29 @@ function viaHTML(/** @type {Option} */ o) {
   return html`${parts.map((p, i) => html`${i ? '. ' : ''}${p}`)}.`;
 }
 
-const estimatedBadge = html`<span class="est">ESTIMATED</span>`;
-
 function renderBest(/** @type {Option} */ o) {
   const r = rides(o);
   $('total').textContent = o.walkOnly ? '' : String(r.length);
   $('total-unit').textContent = o.walkOnly ? 'Walk there' : r.length === 1 ? 'taxi' : 'taxis';
   $('count').textContent = o.walkOnly ? '' : changesText(o);
   setHTML($('via'), viaHTML(o));
-  const estimated = r.some(l => isEstimated(l.line));
+  // how sure the route is: as sure as its least sure taxi (a CHECK warning wins), always said (owner rule)
+  const sure = routeStatus(o);
   setHTML(
     $('tag'),
     html`${S.sel === 0 ? html`<span class="best">Best</span> ${PREFERENCES[S.pref]}` : nothing}
-    ${estimated ? estimatedBadge : nothing}`,
+    ${sure ? statusBadge(sure) : nothing}`,
   );
   setHTML($('strip'), strip(o));
   const notes = [];
   if (r[0] && r[0].lines && r[0].lines.length > 1) notes.push(`${r[0].lines.length} taxi lines pass where you stand`);
-  if (r.some(l => l.permit)) notes.push('Route taken from a taxi permit');
-  $('also').textContent = notes.join(' · ');
+  // riders check the routes: one tap from a route to saying whether taxis really go this way (views/review.js)
+  const check = r[0]
+    ? html`<button type="button" class="link" data-action="review-line" data-line="${r[0].line}">
+        Is this route right?
+      </button>`
+    : nothing;
+  setHTML($('also'), html`${notes.join(' · ')}${notes.length && r[0] ? ' · ' : ''}${check}`);
 }
 
 function renderAlternatives() {
@@ -70,11 +75,18 @@ function renderAlternatives() {
     html`<h2 class="cap">Ways to go</h2>
       ${S.opts.map((x, i) => {
         const rr = rides(x);
+        const sure = routeStatus(x);
+        // where you stand tells two ways apart that go toward the same place
+        const stand = rr[0] && rr[0].boardRoad ? `Stand on ${rr[0].boardRoad} · ` : '';
         return html`<button type="button" class="alt" data-action="select" data-i="${i}" aria-pressed="false">
           <span class="t">${x.walkOnly ? 'Walk' : html`${rr.length}<small>${rr.length === 1 ? 'taxi' : 'taxis'}</small>`}</span>
           <span class="d">
             <span class="v">${summary(x)}</span>
-            <span class="g">${i === 0 ? html`<span class="best">Best</span> ` : nothing}${changesText(x)}</span>
+            <span class="g"
+              >${i === 0 ? html`<span class="best">Best</span> ` : nothing}${stand}${changesText(x)}${
+                sure ? html` ${statusBadge(sure)}` : nothing
+              }</span
+            >
             ${strip(x, true)}
           </span>
         </button>`;

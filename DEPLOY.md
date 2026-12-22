@@ -29,14 +29,18 @@ Alternative if you prefer Cloudflare Pages: Workers & Pages > Create > Pages > C
 build command empty, build output directory `web`.
 
 ## Switch on route publishing (owner page, one time, 2 minutes)
-The owner page (`/owner.html`, linked at the bottom of **About** in the app) turns a taxi permit into a route on the
-real roads and publishes it for every rider. Publishing needs a password only you know, the **owner key**.
+The owner page (`/owner.html`, in the app's menu as **Permit routes** once your account is the owner's) turns a taxi
+permit into a route on the real roads and publishes it for every rider. It also shows **Rider reviews** (what riders
+voted, and ways they rode) and **Feedback from riders**. Publishing needs a password only you know, the **owner key**.
 Think of it as the key to the notice board: anyone can read the board, only the key holder can pin things on it.
 1. In Cloudflare open **Workers & Pages** > `hamba-nami-backend` > **Settings** > **Variables and Secrets** > **Add**.
 2. Type: **Secret**. Variable name: `OWNER_KEY`. Value: a **long random passphrase**, for example 6 random words
    (`otter-candle-grape-mosaic-tundra-lilac`) or 24 random characters from a password manager. Not a sentence, a
    name, a date or anything about you or the app: guessers try those first. Click **Deploy** (or **Save**).
 3. Open the app's owner page on your phone, type the same key in step 1 and tap **Check**. It should say "Key OK".
+4. Optional, once: in the app, open the menu and create an account (a passkey: your fingerprint or screen lock). Then
+   on the owner page, after the key, tap **Use my passkey next time**. Your account becomes the owner's: on that
+   phone the owner page opens without typing the key, and the menu shows **Permit routes**.
 Until the key is set, publishing is switched off (the page says so). The key never goes in this repo.
 
 Guessing the key is slowed down twice, like a shop alarm with one counter per door and one for the whole building:
@@ -56,13 +60,38 @@ internet address itself.
 Published routes are kept in Cloudflare (a Durable Object, free plan: 100 000 requests a day); **Download a copy** on
 the owner page saves a backup.
 
-What goes where: the permit photo is read on your phone (Tesseract) and never uploaded. ID numbers, phone numbers and
-holder names are removed from the text before anything else. Only the finished route line (road names and the shape
-of the route) is published. Riders still see it marked ESTIMATED until ride recordings confirm it.
+What goes where: the permit photo (taken with **Take a photo** or chosen with **Upload a photo**) is read on your
+phone (Tesseract) and never uploaded. ID numbers, phone numbers and holder names are removed from the text before
+anything else. Before **Publish** the page checks the permit: it looks like an operating licence, it is not expired
+(the date is read from the photo), the roads were found in order, they join up, and the route is in our area. You
+also tick "I have seen the original permit". The page cannot look the permit up in the government's register (the
+app has no access to it), so that tick is your word that the paper is real. Only the finished route line (road names,
+the shape of the route, the checks and the month it is valid until) is published. Riders see it as **FROM A TAXI
+PERMIT**; until it expires, then it goes back to ESTIMATED.
+
+## Rider accounts and peer review (nothing to set up)
+Since v0.15 riders can, if they want, make an account to vote on routes and back up their trips. It works on the
+Cloudflare link as it is: there is nothing to switch on.
+- Sign-in is a **passkey** (the phone's fingerprint, face or screen lock), like unlocking the phone. The server keeps
+  a nickname and the passkey's public half only: no e-mail, phone number, real name or password. "Delete my account"
+  in the app removes everything that account sent.
+- Peer review: riders say Yes / No to a taxi line, or vote for a way another rider rode. When at least 3 riders agree
+  (accounts less than a day old count half, so a few fresh accounts cannot decide alone), the line shows **CONFIRMED BY RIDERS**, or **CHECK** when they say it is
+  wrong. Riders who agree with others earn a level (helper, trusted, expert) and their votes count a little more,
+  like a referee whose calls were right before. Your own vote counts 4.
+- Guests (no account) can use everything else, send feedback, and keep their trips on their own phone.
+- Passkeys need the address to stay the same: if the app ever moves to another domain, riders make new passkeys.
+  Old phones without passkeys use the app as guests.
 
 ## Why it costs R0
-- Cloudflare's free plan serves static files without a request limit. The only server code is `worker/index.js`,
-  which answers `/api/` (published permit routes): free up to 100 000 requests a day; each app opening uses one.
+- Cloudflare's free plan serves static files without a request limit. The only server code is `worker/` (entry
+  `worker/index.js`), which answers `/api/` (published routes, accounts, votes, feedback, trip backups): free up to
+  100 000 requests a day; each app opening uses two or three (who is signed in, the published routes, and the trip backup when it
+  is on), a vote one.
+  The stored data (one Durable Object, SQLite) is free up to 5 GB and 100 000 written rows a day: thousands of
+  riders voting every day before it matters. If a limit is ever reached, `/api/` stops answering for the rest of
+  the day (the app says something went wrong) and the app keeps working with its own map and routes; the free plan
+  never charges.
 - The map is our own: tiles in `web/tiles` built from Overture Maps / OpenStreetMap data. No map company key, no per-view fee.
 - Limits that matter: max 20 000 files and 25 MB per file. We use about 900 files; the biggest is about 3.9 MB (the
   photo reader on the owner page, which riders never download).
@@ -73,8 +102,13 @@ of the route) is published. Riders still see it marked ESTIMATED until ride reco
 - `web/_headers` sets security headers and how long phones keep map tiles. `web/sw.js` keeps the app on the phone so it
   opens fast on weak signal. Every release changes it (`release.sh` stamps the version, the list of app files and a
   fingerprint of the map tiles, map fonts and walking streets), so phones download the new version in the background
-  and show "A new version is ready" with an **Update** button, on the rider app and on the owner page. The rider app
+  and show "A new version is ready" with an **Update** button, on the rider app and on the owner page. The app looks
+  for a new version when it opens, when it comes back to the screen, when the phone gets signal again and every hour;
+  riders can also tap **Check for updates** in the menu. After updating it says "Updated to v…" once, with
+  **What's new** (the notes in `web/whats-new.json`: add a few plain lines there for each release). The rider app
   never reloads in the middle of a trip: it waits until the trip is over.
+- Installing: Android and computers get the browser's own **Install** question from the menu. iPhones cannot be asked
+  by a website, so the menu shows the two taps (Share, then Add to Home Screen).
 - Never put keys in the repo. `web/config.js` (optional, ignored by git) can point the app at another map style. A map
   on another site also needs that site added to the security rules in `web/_headers` (see `web/config.example.js`);
   until then the app shows its own map.
@@ -86,8 +120,9 @@ Once: install Node 22 from https://nodejs.org, then run `npm install` in this fo
 - `npm run check`: code rules, layout (`npm run format` fixes it), type check, unit tests, and that `web/sw.js` lists
   every app file (`npm run stamp` fixes that).
 - `npm run e2e`: the app in a real browser on a phone-sized screen. First time only: `npx playwright install chromium`.
-- `npm run dev`: the whole Cloudflare setup on your computer, Worker and `/api/` included (wrangler). To try publishing,
-  put `OWNER_KEY=` and a test key (12 or more characters) in a file called `.dev.vars` (git never commits it).
+- `npm run dev`: the whole Cloudflare setup on your computer, Worker and `/api/` included (wrangler). To try publishing
+  or accounts, put `OWNER_KEY=` and a test key (12 or more characters) in a file called `.dev.vars` (git never commits
+  it). Passkeys work on `http://localhost` (not on `127.0.0.1`).
 - `python3 -m pytest -q`: the Python tests.
 
 ## How shipping works

@@ -182,6 +182,38 @@ body {
 .credits {
   margin: var(--sp-4) 0 0;
 }
+/* "On this page": quick ways to the permit steps, the rider reviews and the feedback */
+.jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: var(--sp-2) 0 0;
+}
+.jump a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-pill);
+  background: var(--card);
+  font-size: var(--fs-sm);
+  text-decoration: none;
+}
+/* a card heading with a small button at the end (load again) */
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-2);
+}
+.card-head h2 {
+  margin: 0;
+}
+.card h2 > .ic {
+  font-size: 22px;
+  color: var(--route);
+}
 
 /* ---------- form fields ---------- */
 
@@ -260,7 +292,26 @@ textarea {
   cursor: progress;
 }
 
-/* the permit photo: the real file input is visually hidden (still reachable with Tab), its label is the button */
+/* signed in with the owner's passkey: step 1 needs nothing more */
+.signed-in {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  color: var(--route);
+  font-weight: 700;
+}
+.signed-in .ic {
+  font-size: 22px;
+}
+
+/* the permit photo: the real file inputs are visually hidden (still reachable with Tab), their labels are the buttons.
+   Two side by side, or one above the other when the screen is too narrow for both. */
+.photo-btns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12em, 1fr));
+  gap: var(--sp-2);
+}
 .file-btn {
   cursor: pointer;
 }
@@ -447,6 +498,326 @@ textarea {
 .live-none {
   color: var(--mute);
   font-size: var(--fs-sm);
+}
+
+/* ---------- step 3 with a way riders suggested ---------- */
+
+.way-note {
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--card-2);
+  box-shadow: inset 4px 0 0 var(--route);
+}
+.way-note p {
+  margin: 0 0 var(--sp-2);
+}
+.way-note .ic.inline {
+  color: var(--route);
+}
+
+/* ---------- step 4: what the route rests on ---------- */
+
+.replaces-fixed {
+  margin: var(--sp-3) 0 0;
+}
+.checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: 10px var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--card-2);
+}
+.check-icon {
+  margin-top: 1px;
+  font-size: 22px;
+}
+.check.pass .check-icon {
+  color: var(--route);
+}
+.check.warn .check-icon {
+  color: var(--gold);
+}
+.check.fail {
+  outline: 1.5px solid var(--bad-ink);
+}
+.check.fail .check-icon {
+  color: var(--bad-ink);
+}
+.check-text {
+  flex: 1;
+  min-width: 0;
+}
+.check-label {
+  display: block;
+  font-weight: 700;
+}
+.check-state {
+  margin-left: 4px;
+  color: var(--mute);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.check.warn .check-state {
+  color: var(--gold);
+}
+.check.fail .check-state {
+  color: var(--bad-ink);
+}
+.check-text small {
+  display: block;
+  margin-top: 2px;
+  color: var(--mute);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+/* the owner's own word: a bigger box to tick */
+label.chk.tick {
+  align-items: flex-start;
+  margin-top: var(--sp-3);
+  padding: var(--sp-2) 0;
+  font-weight: 700;
+}
+label.chk.tick input {
+  margin-top: 1px;
+}
+/* how riders will see the route: the same badges as the rider app (style.css .sure) */
+.tag {
+  display: inline-block;
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  vertical-align: middle;
+}
+.tag.permit {
+  background: #fff;
+  color: var(--flag-blue);
+}
+.tag.riders {
+  background: var(--route);
+  color: var(--on-route);
+}
+/* why Publish is blocked, said next to it; red after a press while blocked */
+.pub-why {
+  margin: var(--sp-3) 0 0;
+}
+.pub-why:empty {
+  display: none;
+}
+.pub-why.bad {
+  color: var(--bad-ink);
+  font-weight: 700;
+}
+.btn[data-blocked] {
+  cursor: not-allowed;
+}
+
+/* ---------- rider reviews ---------- */
+
+.rv-list,
+.ways,
+.votes,
+.inbox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rv-open {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: var(--tap);
+  padding: 10px var(--sp-3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--card-2);
+  text-align: left;
+}
+.rv-open[aria-current='true'] {
+  box-shadow: inset 4px 0 0 var(--gold);
+}
+@media (hover: hover) {
+  .rv-open:hover {
+    background: var(--line);
+  }
+}
+.rv-icon {
+  margin-top: 1px;
+  font-size: 22px;
+  color: var(--mute);
+}
+.rv-icon.confirmed {
+  color: var(--route);
+}
+.rv-icon.disputed {
+  color: var(--gold);
+}
+.rv-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.rv-name small,
+.rv-state small {
+  display: block;
+  color: var(--mute);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+.rv-detail {
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line);
+}
+.rv-detail h3 {
+  margin-top: 0;
+  overflow-wrap: anywhere;
+}
+.rv-detail h4 {
+  margin: var(--sp-4) 0 var(--sp-2);
+  font-size: var(--fs-md);
+}
+.rv-state {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin: 0;
+  font-weight: 700;
+}
+.way,
+.vote,
+.fb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: 10px var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--card-2);
+}
+.way-name,
+.vote-text {
+  flex: 1 1 10em;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.way-name {
+  font-weight: 700;
+}
+.way-name small,
+.vote-text small {
+  display: block;
+  color: var(--mute);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+.way-actions,
+.fb-actions,
+.rv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.way-actions {
+  flex-basis: 100%;
+}
+.rv-actions {
+  margin-top: var(--sp-4);
+}
+.way .btn,
+.vote .btn,
+.fb .btn {
+  background: var(--card);
+}
+.way .btn.solid {
+  background: var(--route);
+}
+.way-icon,
+.vote-icon {
+  font-size: 20px;
+  color: var(--mute);
+}
+.way.is-hidden .way-name {
+  color: var(--mute);
+}
+/* a blocked rider's vote: their name and choice struck through (the words why stay readable) */
+.vote.is-blocked .vote-text {
+  color: var(--mute);
+}
+.vote.is-blocked .vote-text > b,
+.vote.is-blocked .vote-choice {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+/* the colour each way has on the map (ownermap.js WAY_COLOURS) */
+.swatch {
+  flex: none;
+  width: 22px;
+  height: 6px;
+  border-radius: 3px;
+}
+.swatch.way-1 {
+  background: #5aa9ff;
+}
+.swatch.way-2 {
+  background: #e879f9;
+}
+.swatch.way-3 {
+  background: #fb923c;
+}
+.swatch.way-4 {
+  background: #22d3ee;
+}
+.swatch.way-5 {
+  background: #a3e635;
+}
+
+/* ---------- feedback from riders ---------- */
+
+.fb {
+  flex-direction: column;
+  align-items: stretch;
+}
+.fb-kind {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  font-weight: 700;
+}
+.fb-kind .ic {
+  font-size: 20px;
+  color: var(--gold);
+}
+.fb-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.fb-meta {
+  margin: 0;
+  color: var(--mute);
+  font-size: var(--fs-xs);
 }
 
 /* ---------- a new version is ready: a bar at the bottom until the owner presses Update ---------- */

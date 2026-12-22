@@ -16,6 +16,7 @@ import {
   isPlaceholderName,
   MAP_POINT_NAMES,
   routeHashOf,
+  pointsAlong,
 } from '../../web/js/permit.js';
 import { prepare, plan, withPublished } from '../../web/js/planner.js';
 import { validateLine } from '../../worker/lines.js';
@@ -265,4 +266,78 @@ test('stand-in names for points chosen on the map are never fit for a taxi sign'
   assert.ok(!isPlaceholderName('Durban CBD (Warwick ranks)'));
   assert.ok(!isPlaceholderName('Montclair'));
   assert.ok(!isPlaceholderName('Endeavour Street'));
+});
+
+test('a way riders rode becomes map points about every 400 m, never more than the most allowed', () => {
+  // a straight way east, a point every 50 m for 5 km
+  const way = Array.from({ length: 101 }, (_, i) => [30.95 + (i * 50) / 96500, -29.9]);
+  const { from, to, points } = pointsAlong(way);
+  assert.deepStrictEqual(from, way[0]);
+  assert.deepStrictEqual(to, way[100]);
+  assert.ok(points.length >= 10 && points.length <= 12, `${points.length} points`);
+  const gaps = [from, ...points, to].slice(1).map((p, i) => dist([from, ...points][i], p));
+  assert.ok(
+    gaps.every(g => g >= 200 && g <= 650),
+    gaps.join(', '),
+  );
+  // the points are recorded positions, never made up in between
+  assert.ok(points.every(p => way.some(w => w[0] === p[0] && w[1] === p[1])));
+  // a long way: further apart, so there are never more than `max`
+  assert.ok(pointsAlong(way, { every: 100, max: 8 }).points.length <= 8);
+  assert.strictEqual(pointsAlong([[30.95, -29.9]]), null);
+  assert.strictEqual(pointsAlong(null), null);
+});
+
+test('a route through a rider’s points follows the way they rode, on both sides of a dual road, with no warnings', () => {
+  // each estimated line stands in for a ride, recorded with GPS wobble of up to about 25 m either way
+  let seed = 7;
+  const wobble = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647 - 0.5;
+  };
+  for (const line of net.lines) {
+    const ride = line.coords.map(([lon, lat]) => [lon + wobble() * 0.0005, lat + wobble() * 0.00045]);
+    const { from, to, points } = pointsAlong(ride);
+    const items = points.map((p, i) => ({ kind: 'point', key: `point-${i + 1}`, label: `Point ${i + 1}`, p }));
+    const r = R.route(from, to, items);
+    assert.ok(r.ok, `${line.id}: ${r.error}`);
+    const ratio = r.length_m / line.length_m;
+    // a point recorded on the other carriageway used to force a U-turn and lines 1.4 to 3.7 times too long
+    assert.ok(ratio > 0.95 && ratio < 1.07, `${line.id}: ${r.length_m} m for a ${line.length_m} m way`);
+    // with map points only there is no list of roads, so no stretch is "off the list"
+    assert.deepStrictEqual(r.warnings, []);
+    assert.strictEqual(r.offList, 0);
+    assert.ok(r.onList.every(flag => flag === 1));
+  }
+});
+
+test('a map point far from any road says so', () => {
+  const sea = { kind: 'point', key: 'point-1', label: 'Point 1', p: [31.2, -29.95] };
+  const r = R.route(stop('montclair'), stop('cbd'), [sea]);
+  assert.strictEqual(r.ok, false);
+  assert.match(r.error, /Point 1 is not near a road/);
+});
+
+test('a published route says what it rests on: a checked permit, or a way riders voted for', () => {
+  const items = ['Kenyon Howden Road', 'South Coast Road'].map(R.lookup);
+  const r = R.route(stop('montclair'), stop('cbd'), items);
+  const names = { fromName: 'Montclair', toName: 'Durban CBD', listed: items.map(x => x.label) };
+  assert.strictEqual(toLine(r, names).status, 'permit');
+
+  const checks = { document: 'pass', valid: 'warn', route: 'pass', connected: 'pass' };
+  const verified = toLine(r, { ...names, evidence: { kind: 'permit', checks, seen: true, validUntil: '2027-03' } });
+  assert.strictEqual(verified.status, 'verified');
+  assert.deepStrictEqual(verified.permit, {
+    listed: ['Kenyon Howden Road', 'South Coast Road'],
+    checks,
+    seen: true,
+    validUntil: '2027-03',
+  });
+  assert.strictEqual(verified.source, undefined);
+
+  const riders = toLine(r, { ...names, replaces: ['montclair-cbd'], evidence: { kind: 'riders' } });
+  assert.strictEqual(riders.status, 'confirmed');
+  assert.strictEqual(riders.source, 'riders');
+  assert.ok(!('permit' in riders), 'a riders’ way carries nothing of a permit');
+  assert.deepStrictEqual(riders.replaces, ['montclair-cbd']);
 });

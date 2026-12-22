@@ -1,5 +1,6 @@
 /* The map: our dark style, the taxi network, the chosen route (green), other options (grey, tappable),
    walks (white dashes over a lit street band), ranks and stops, the start/destination chips and your blue dot.
+   On the Check routes screen: the line being checked (green) and the ways riders suggested (white dashes), numbered.
    It draws from the state; it never changes the trip itself (taps are passed on through the callbacks). */
 import { circle, dist, KX, KY } from '../geo.js';
 import { closest } from '../search.js';
@@ -121,7 +122,7 @@ export function addOverlays(net) {
   const m = map;
   const firstLabel = (m.getStyle().layers.find(l => l.type === 'symbol') || {}).id;
   m.addImage('chev', chevron(), { pixelRatio: 2 });
-  for (const id of ['net', 'alt', 'route', 'walk', 'acc', 'ranks', 'stops'])
+  for (const id of ['net', 'alt', 'route', 'walk', 'acc', 'ranks', 'stops', 'rv-ways', 'rv-num'])
     m.addSource(id, { type: 'geojson', data: EMPTY });
   const round = /** @type {const} */ ({ 'line-cap': 'round', 'line-join': 'round' });
   /** @type {(layer: any, before?: string) => void} */
@@ -181,6 +182,27 @@ export function addOverlays(net) {
       source: 'walk',
       layout: round,
       paint: { 'line-color': COLOR.walkBand, 'line-width': streetWidth },
+    },
+    'route-case',
+  );
+  // ways riders suggested for the line being checked: white dashes on a dark edge, under the line itself
+  add(
+    {
+      id: 'rv-ways-case',
+      type: 'line',
+      source: 'rv-ways',
+      layout: round,
+      paint: { 'line-color': COLOR.halo, 'line-opacity': 0.8, 'line-width': widthByZoom(5, 10) },
+    },
+    'route-case',
+  );
+  add(
+    {
+      id: 'rv-ways-line',
+      type: 'line',
+      source: 'rv-ways',
+      layout: { 'line-join': 'round' },
+      paint: { 'line-color': '#fff', 'line-width': widthByZoom(2.5, 5), 'line-dasharray': [2, 1.6] },
     },
     'route-case',
   );
@@ -248,6 +270,31 @@ export function addOverlays(net) {
       'text-optional': true,
     },
     paint: { 'text-color': COLOR.rankText, 'text-halo-color': COLOR.halo, 'text-halo-width': 1.5 },
+  });
+  // the number of each way (1 is the line being checked), as in the panel: "Way 2: this one"
+  add({
+    id: 'rv-num-dot',
+    type: 'circle',
+    source: 'rv-num',
+    paint: {
+      'circle-radius': 12,
+      'circle-color': ['match', ['get', 'kind'], 'line', COLOR.route, '#fff'],
+      'circle-stroke-color': COLOR.halo,
+      'circle-stroke-width': 2,
+    },
+  });
+  add({
+    id: 'rv-num-text',
+    type: 'symbol',
+    source: 'rv-num',
+    layout: {
+      'text-field': ['get', 'n'],
+      'text-font': ['Noto Sans Medium'],
+      'text-size': 14,
+      'text-allow-overlap': true,
+      'text-ignore-placement': true,
+    },
+    paint: { 'text-color': COLOR.halo },
   });
   add({
     id: 'stop-dot',
@@ -366,11 +413,82 @@ export function rankName(/** @type {string | null | undefined} */ id) {
   return s && s.kind === 'hub' ? shortName(s.name) : '';
 }
 
+/* ---------- the Check routes screen ---------- */
+
+/**
+ * The line being checked and the ways riders suggested for it, set by views/review.js.
+ * @typedef {{ line: LngLat[], ways: LngLat[][] }} ReviewShapes
+ */
+/** @type {ReviewShapes | null} */
+let reviewShapes = null;
+
+/**
+ * Show a line being checked and the ways riders suggested for it (numbered from 2: the line itself is way 1),
+ * or nothing (null). Drawn on the next redraw, only while the Check routes screen shows.
+ * @param {ReviewShapes | null} shapes
+ */
+export function showReviewLine(shapes) {
+  reviewShapes = shapes;
+}
+
+/**
+ * The point a share t (0 to 1) of the way along a path: where a way's number stands.
+ * @param {LngLat[]} path
+ * @param {number} t
+ * @returns {LngLat}
+ */
+function pointAlong(path, t) {
+  let total = 0;
+  for (let i = 1; i < path.length; i++) total += dist(path[i - 1], path[i]);
+  let left = total * t;
+  for (let i = 1; i < path.length; i++) {
+    const step = dist(path[i - 1], path[i]);
+    if (step >= left && step > 0) {
+      const k = left / step;
+      return [path[i - 1][0] + (path[i][0] - path[i - 1][0]) * k, path[i - 1][1] + (path[i][1] - path[i - 1][1]) * k];
+    }
+    left -= step;
+  }
+  return path[path.length - 1];
+}
+
+/** What the review layers show now: they are sent to the map again only when it changes. */
+/** @type {ReviewShapes | null} */
+let drawnReview = null;
+
+/** The review layers: the suggested ways and every way's number (empty on other screens). */
+function drawReview(/** @type {ReviewShapes | null} */ shapes) {
+  if (shapes === drawnReview) return;
+  drawnReview = shapes;
+  setData('rv-ways', shapes ? shapes.ways.map(w => lineFeature(w)) : []);
+  // numbers stand at different points along each way, so ways that share a road do not hide each other's number
+  const numbers = shapes
+    ? [
+        pointFeature(pointAlong(shapes.line, 0.2), { n: '1', kind: 'line' }),
+        ...shapes.ways.map((w, i) =>
+          pointFeature(pointAlong(w, Math.min(0.85, 0.35 + 0.12 * i)), { n: String(i + 2) }),
+        ),
+      ]
+    : [];
+  setData('rv-num', numbers);
+}
+
 /* ---------- drawing the trip ---------- */
 
 /** Redraw the overlays for the current screen and trip. */
 export function drawOverlays() {
   if (!ready) return;
+  const checking = S.view === 'review' && reviewShapes && reviewShapes.line.length > 1 ? reviewShapes : null;
+  drawReview(checking);
+  if (S.view === 'review') {
+    // the list of lines to check shows the whole network; one line being checked stands out from it
+    map && map.setPaintProperty('net-line', 'line-opacity', checking ? 0.14 : 0.5);
+    setData('alt', []);
+    setData('walk', []);
+    setData('route', checking ? [lineFeature(checking.line)] : []);
+    syncMarkers([]);
+    return;
+  }
   const O = origin();
   /** @type {MarkerSpec[]} */
   const specs = [];

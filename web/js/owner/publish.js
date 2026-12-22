@@ -1,6 +1,8 @@
 /* Step 4 and the list of published routes. Publishing turns the drawn route into taxi lines (one for each direction),
    in the same shape as the estimated lines in data/network.json, and sends them to the server. Riders' phones pick
-   them up the next time the app opens. Only the route shape and road names are sent: never the permit text. */
+   them up the next time the app opens. Only the route shape, road names and what it rests on (the permit checks, or
+   "riders' way") are sent: never the permit text. A way riders suggested is published in one direction only (the
+   one they rode), in place of the line they voted on. */
 import { $, delegate, download } from '../shared/dom.js';
 import { html, setHTML } from '../shared/html.js';
 import { openDialog } from '../shared/dialog.js';
@@ -8,14 +10,17 @@ import { FetchError } from '../shared/fetch.js';
 import { toast } from '../shared/toast.js';
 import { say } from '../shared/announce.js';
 import { dist, isPlaceholderName, keyOf, nearestStop, routeHashOf, toLine } from '../permit.js';
-import { explainError, hasOwnerKey, isNotLiveSite, listPublished, publishLine, takeDown } from './api.js';
+import { explainError, hasAccess, isNotLiveSite, listPublished, publishLine, takeDown } from './api.js';
 import { isOnMap, loadNetwork } from './data.js';
-import { clearMessage, formatKm, isBusy, setBusy, showMessage } from './feedback.js';
+import { evidence, prepareEvidence, startEvidence, whyBlocked } from './evidence.js';
+import { clearMessage, formatKm, showMessage } from './feedback.js';
 
 /** @typedef {import('./data.js').Network} Network */
 /** @typedef {import('./data.js').Line} Line */
 /** @typedef {import('./data.js').Place} Place */
 /** @typedef {import('./editor.js').Draft} Draft */
+/** @typedef {import('../permit.js').LineEvidence} LineEvidence */
+/** @typedef {import('../permit.js').PublishLine} PublishLine */
 
 /**
  * What the published list tells the rest of the page.
@@ -45,6 +50,8 @@ let replacesPicked = false;
 let replacesGuessed = false;
 /** @type {Promise<void> | null} the publish being sent, if any */
 let sending = null;
+/** The Publish button is waiting for the server (set while publish() runs, before `sending` is). */
+let busy = false;
 /** @type {PublishEvents} */
 let events;
 
@@ -76,8 +83,9 @@ export function startPublishing(handlers) {
   field('replaces').addEventListener('change', () => {
     replacesPicked = true;
   });
+  startEvidence(updatePublishButton);
   $('pubBtn').addEventListener('click', () => {
-    if (sending) return;
+    if (sending || busy) return;
     sending = publish().finally(() => {
       sending = null;
     });
@@ -132,11 +140,46 @@ export function offerPublishing(draft) {
   followNames();
   field('replaces').value = '';
   clearMessage($('pubMsg'));
+  prepareEvidence(draft);
+  showReplaces(draft);
   $('s-publish').hidden = false;
+  updatePublishButton();
+  if (draft.source?.kind === 'riders') return; // it replaces the line riders voted on: nothing to guess
   estimatedNetwork().then(network => {
     if (offer !== offered || !network) return;
     guessReplaces(draft, network);
   });
+}
+
+/**
+ * "It replaces": a list to choose from for a permit route; for a riders' way, the line riders voted on, in words.
+ * @param {Draft} draft
+ */
+function showReplaces(draft) {
+  const source = draft.source;
+  const riders = source?.kind === 'riders';
+  $('replacesField').hidden = riders;
+  $('replacesFixed').hidden = !riders;
+  if (!riders) return;
+  $('replacesFixed').textContent = source.published
+    ? `It replaces the published route ${source.line.name}, which is taken down once this is live.`
+    : `It replaces the estimated route ${source.line.name}.`;
+}
+
+/**
+ * Publish is blocked (with the reason said next to it) while a permit check fails or the owner's tick is missing,
+ * and busy while a route is being sent. aria-disabled, not disabled: the button keeps keyboard focus and still
+ * answers a press, by saying why and taking the owner to what needs doing.
+ */
+function updatePublishButton() {
+  const button = $('pubBtn');
+  const why = $('pubWhy');
+  const blocked = drawn ? whyBlocked() : null;
+  why.textContent = blocked ? blocked.reason : '';
+  why.classList.remove('bad');
+  button.toggleAttribute('data-blocked', !!blocked);
+  if (blocked || busy) button.setAttribute('aria-disabled', 'true');
+  else button.removeAttribute('aria-disabled');
 }
 
 /** The drawn route changed: it has to be drawn again before it can be published. */
@@ -242,12 +285,14 @@ function earlierCopies(lines) {
 }
 
 /**
- * The taxi lines to publish: the route, and the way back when it was drawn.
+ * The taxi lines to publish from a permit: the route, and the way back when it was drawn.
  * @param {Draft} draft
  * @param {Network} network
  * @param {{ start: string, end: string, name: string }} names
+ * @param {LineEvidence} proof the permit checks and the owner's tick
+ * @returns {PublishLine[]}
  */
-function buildLines(draft, network, names) {
+function buildLines(draft, network, names, proof) {
   const replaced = network.lines.find(line => line.id === field('replaces').value) ?? null;
   const fromStop = nearestStop(draft.from.p, network.stops, STOP_NEAR);
   const toStop = nearestStop(draft.to.p, network.stops, STOP_NEAR);
@@ -263,6 +308,7 @@ function buildLines(draft, network, names) {
     path,
     corridor: replaced ? replaced.corridor : null,
     replaces: replaced ? [replaced.id] : [],
+    evidence: proof,
   });
   if (!draft.back?.ok) return [outward];
   // the way back replaces the estimated line that runs the other way along the same corridor
@@ -279,15 +325,39 @@ function buildLines(draft, network, names) {
     path: [...path].reverse(),
     corridor: outward.corridor,
     replaces: replacedBack ? [replacedBack.id] : [],
+    evidence: proof,
   });
   return [outward, wayBack];
 }
 
+/**
+ * The taxi line to publish from a way riders suggested: one direction, in place of the line they voted on (an
+ * estimated line is replaced; a published one keeps standing in for the estimated lines it replaced, and is taken
+ * down once this one is live).
+ * @param {Draft} draft
+ * @param {Network} network
+ * @param {{ start: string, end: string, name: string }} names
+ * @returns {PublishLine}
+ */
+function buildRiderLine(draft, network, names) {
+  const source = /** @type {Extract<Draft['source'], { kind: 'riders' }>} */ (draft.source);
+  const voted = source.line;
+  return toLine(draft.route, {
+    fromName: names.start,
+    toName: names.end,
+    from: nearestStop(draft.from.p, network.stops, STOP_NEAR),
+    to: nearestStop(draft.to.p, network.stops, STOP_NEAR),
+    name: names.name,
+    path: pathOf(draft),
+    corridor: voted.corridor || voted.id,
+    replaces: source.published ? [...(voted.replaces || [])] : [voted.id],
+    evidence: { kind: 'riders' },
+  });
+}
+
 async function publish() {
-  const button = $('pubBtn');
   const message = $('pubMsg');
-  if (isBusy(button)) return;
-  if (!hasOwnerKey()) {
+  if (!hasAccess()) {
     showMessage(message, 'Type the owner key in step 1 first.', 'bad');
     return;
   }
@@ -296,13 +366,22 @@ async function publish() {
     showMessage(message, 'Draw the route first.', 'bad');
     return;
   }
+  const blocked = whyBlocked();
+  if (blocked) {
+    // the reason is next to the button already: make it stand out, say it, and go to what needs doing
+    $('pubWhy').classList.add('bad');
+    say(blocked.reason, { urgent: true });
+    blocked.fix.focus();
+    return;
+  }
   const names = readNames();
   if ('problem' in names) {
     showMessage(message, names.problem, 'bad');
     field(names.fix).focus();
     return;
   }
-  setBusy(button, true);
+  busy = true;
+  updatePublishButton();
   showMessage(message, 'Publishing…');
   let sent = 0;
   try {
@@ -317,15 +396,21 @@ async function publish() {
       );
       return;
     }
-    if (!replacesGuessed) {
+    const riders = draft.source?.kind === 'riders' ? draft.source : null;
+    if (!riders && !replacesGuessed) {
       guessReplaces(draft, network);
       showMessage(message, 'The taxi lines have loaded. Check “It replaces”, then press Publish again.', 'bad');
       $('replaces').focus();
       return;
     }
-    const lines = buildLines(draft, network, names);
+    const lines = riders ? [buildRiderLine(draft, network, names)] : buildLines(draft, network, names, evidence());
     const again = lines.some(line => published.some(old => old.id === line.id));
     const earlier = earlierCopies(lines);
+    // a riders' way for a published route takes that route's place
+    if (riders?.published && !lines.some(line => line.id === riders.line.id)) {
+      const voted = published.find(old => old.id === riders.line.id);
+      if (voted && !earlier.includes(voted)) earlier.push(voted);
+    }
     for (const line of lines) {
       await publishLine(line);
       sent += 1;
@@ -338,12 +423,12 @@ async function publish() {
         left += 1;
       }
     }
-    const what = lines.length > 1 ? 'Both directions are' : 'The route is';
+    const what = riders ? 'The riders’ way is' : lines.length > 1 ? 'Both directions are' : 'The route is';
     const replacedCopy = again || earlier.length > left ? ' (in place of the copy published before)' : '';
     const stillThere = left ? ' An earlier copy of this route is still live: take it down in the list below.' : '';
     showMessage(
       message,
-      `${what} live${replacedCopy}. Riders get it the next time they open Hamba nami.${stillThere}`,
+      `${what} live${riders ? '' : replacedCopy}. Riders get it the next time they open Hamba nami.${stillThere}`,
       left ? 'bad' : 'good',
     );
   } catch (error) {
@@ -354,7 +439,8 @@ async function publish() {
     showMessage(message, text, 'bad');
     if (!(error instanceof FetchError)) throw error; // a bug, not the network: let the error log keep it
   } finally {
-    setBusy(button, false);
+    busy = false;
+    updatePublishButton();
     if (sent) refreshPublished();
   }
 }
@@ -420,7 +506,7 @@ function showPublished(id) {
 async function confirmTakeDown(id) {
   const line = published.find(l => l.id === id);
   if (!line) return;
-  if (!hasOwnerKey()) {
+  if (!hasAccess()) {
     await tellOwner('Owner key needed', 'Type the owner key in step 1 first.');
     return;
   }

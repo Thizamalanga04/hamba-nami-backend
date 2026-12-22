@@ -7,13 +7,30 @@ export const TIME_WORDS = /\b(mins?|minutes?|hours?|hrs?|arrive by|leave at|fast
 export const WOODLANDS = { latitude: -29.9205, longitude: 30.964, accuracy: 20 };
 
 export const test = base.extend({
+  /** A first visit (the yellow intro shows). Off by default: the other tests start in the app, like a returning rider. */
+  freshVisitor: [false, { option: true }],
+  page: async ({ page, freshVisitor }, use) => {
+    if (!freshVisitor) {
+      await page.addInitScript(() => {
+        try {
+          if (!localStorage.getItem('hn-intro')) localStorage.setItem('hn-intro', '1');
+        } catch {
+          /* storage blocked: there is no intro then */
+        }
+      });
+    }
+    await use(page);
+  },
   /** Problems seen while the test ran: console errors, uncaught exceptions, failed or 4xx/5xx requests. */
   problems: [
     async ({ page }, use) => {
       const seen = [];
-      const ignorable = url => /\/api\/lines$/.test(url); // there is no API on the local server
+      // there is no server API on the local test server (tests that need it answer with page.route)
+      const ignorable = url => /^\/api\//.test(url);
       page.on('console', m => {
-        if (m.type() === 'error' && !/api\/lines/.test(m.text())) seen.push('console: ' + m.text());
+        // Chrome's "Failed to load resource" message has no address in its text: its location says which file
+        const where = (m.location() && m.location().url) || '';
+        if (m.type() === 'error' && !/\/api\//.test(m.text() + ' ' + where)) seen.push('console: ' + m.text());
       });
       page.on('pageerror', e => seen.push('exception: ' + e.message));
       page.on('response', r => {

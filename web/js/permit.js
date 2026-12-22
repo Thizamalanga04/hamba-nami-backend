@@ -343,6 +343,11 @@ const CLASS_COST = {
 };
 const OFF_LIST_COST = 4; // a named road not on the permit costs this many times as much: the line sticks to the list
 const UNNAMED_COST = 1.6; // short unnamed links (slip roads, junctions) are needed to join listed roads
+/* A list of map points only (a way riders rode, or points the owner tapped): the shortest way through them, so the
+   line keeps to the way they went. Car parks and service lanes cost a little more, so it never cuts through one. */
+const POINTS_ONLY_COST = 1;
+const POINTS_ONLY_SERVICE_COST = 1.5;
+const POINT_NEAR = 40; // metres: the line passes a map point when it drives a road piece this close (either carriageway)
 const SNAP_GRID = 200; // metres: lookup squares for the nearest junction
 const SNAP_MAX = 1500; // metres
 const MAX_SEARCH = 6e6; // give up after looking at this many (junction, list position) states
@@ -421,6 +426,11 @@ export function roads(data) {
   const ER = new Int32Array(M);
   const EC = new Uint8Array(M);
   const LEN = new Float64Array(M);
+  // the box around each piece, in metres (to find the pieces near a map point quickly)
+  const BX0 = new Float64Array(M);
+  const BX1 = new Float64Array(M);
+  const BY0 = new Float64Array(M);
+  const BY1 = new Float64Array(M);
   /** @type {LngLat[][]} */
   const PTS = new Array(M);
   // how many pieces leave (outN, counted one ahead) and arrive at (inN) each junction
@@ -450,6 +460,14 @@ export function roads(data) {
     let len = 0;
     for (let i = 1; i < pts.length; i++) len += dist(pts[i - 1], pts[i]);
     LEN[k] = len;
+    BX0[k] = BY0[k] = Infinity;
+    BX1[k] = BY1[k] = -Infinity;
+    for (const [lon, lat] of pts) {
+      BX0[k] = Math.min(BX0[k], lon * KX);
+      BX1[k] = Math.max(BX1[k], lon * KX);
+      BY0[k] = Math.min(BY0[k], lat * KY);
+      BY1[k] = Math.max(BY1[k], lat * KY);
+    }
     if (oneWay !== 2) {
       outN[a + 1]++;
       inN[b]++;
@@ -481,6 +499,9 @@ export function roads(data) {
     noStop[i] = /^motorway/.test(c) ? 1 : 0;
   });
   const classCost = classes.map(c => CLASS_COST[c.replace(/_link$/, '')] || 3);
+  const pointsOnlyCost = classes.map(c =>
+    /^(service|living_street)/.test(c) ? POINTS_ONLY_SERVICE_COST : POINTS_ONLY_COST,
+  );
   /** @param {number} k */
   const label = k => data.names[EN[k]] || data.refs[ER[k]] || '';
 
@@ -630,9 +651,58 @@ export function roads(data) {
   }
 
   /**
-   * The line from start to end that follows the listed roads (and map points) in order, obeying one-way streets.
+   * Metres from a point (in metres) to a road piece.
+   * @param {number} x
+   * @param {number} y
+   * @param {number} k
+   */
+  function pieceDistance(x, y, k) {
+    const pts = PTS[k];
+    let best = Infinity;
+    for (let i = 1; i < pts.length; i++) {
+      const ax = pts[i - 1][0] * KX;
+      const ay = pts[i - 1][1] * KY;
+      const dx = pts[i][0] * KX - ax;
+      const dy = pts[i][1] * KY - ay;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2)) : 0;
+      best = Math.min(best, Math.hypot(ax + t * dx - x, ay + t * dy - y));
+    }
+    return best;
+  }
+
+  /**
+   * The road pieces a line passes a map point on: every piece within POINT_NEAR metres (both carriageways of a dual
+   * road, so a point recorded on one side never forces a U-turn), or else the nearest piece within SNAP_MAX metres.
+   * @param {LngLat} p
+   * @returns {Set<number>} empty when no road is near
+   */
+  function piecesNear(p) {
+    const x = p[0] * KX;
+    const y = p[1] * KY;
+    /** @type {Set<number>} */
+    const near = new Set();
+    let nearest = -1;
+    let nearestD = SNAP_MAX;
+    for (let k = 0; k < M; k++) {
+      if (x < BX0[k] - SNAP_MAX || x > BX1[k] + SNAP_MAX || y < BY0[k] - SNAP_MAX || y > BY1[k] + SNAP_MAX) continue;
+      const d = pieceDistance(x, y, k);
+      if (d <= POINT_NEAR) near.add(k);
+      if (d <= nearestD) {
+        nearestD = d;
+        nearest = k;
+      }
+    }
+    if (!near.size && nearest >= 0) near.add(nearest);
+    return near;
+  }
+
+  /**
+   * The line from start to end that follows the listed roads and map points in order, obeying one-way streets.
    * Roads not on the list can be used to join them up, but cost OFF_LIST_COST times as much, so the line sticks
-   * to the list. It is a shortest-path search (A*) over (junction, how many list items done so far).
+   * to the list. A map point is passed by driving a road piece next to it. With map points only (no roads listed,
+   * e.g. a way riders rode), it is simply the shortest way through them along the roads.
+   * It is a shortest-path search (A*) over (junction, how many list items done so far).
    * @param {LngLat} start
    * @param {LngLat} end
    * @param {RouteItem[]} [items]
@@ -647,17 +717,32 @@ export function roads(data) {
     if (ns < 0) return { ok: false, error: 'The start is not near a road on the map.' };
     if (ne < 0) return { ok: false, error: 'The end is not near a road on the map.' };
     const sets = list.map(it => (it.kind === 'road' ? { n: new Set(it.names), r: new Set(it.refs) } : null));
-    const pnode = list.map(it => (it.kind === 'point' ? snap(it.p) : -1));
-    const bad = list.findIndex((it, i) => it.kind === 'point' && pnode[i] < 0);
+    const near = list.map(it => (it.kind === 'point' ? piecesNear(it.p) : null));
+    const bad = list.findIndex((it, i) => it.kind === 'point' && !near[i].size);
     if (bad >= 0) return { ok: false, error: 'Point ' + (bad + 1) + ' is not near a road.' };
+    const roadsListed = list.some(it => it.kind === 'road');
     /** Is piece k one of the roads of list item j? @param {number} k @param {number} j */
     const on = (k, j) => {
       const set = sets[j];
       return !!set && ((EN[k] && set.n.has(EN[k])) || (ER[k] && set.r.has(ER[k])));
     };
+    /**
+     * How many list items are done after driving piece k with j done: the next road when k is on it, or every map
+     * point in a row that k passes (a long piece of freeway can pass several).
+     * @param {number} k
+     * @param {number} j
+     */
+    const doneAfter = (k, j) => {
+      if (j >= L) return j;
+      if (on(k, j)) return j + 1;
+      let next = j;
+      while (next < L && near[next] && near[next].has(k)) next++;
+      return next;
+    };
     /** Cost per metre of a piece that is not the current list road. @param {number} k */
     const other = k => {
       if (!L) return classCost[EC[k]]; // with no list: like the estimated lines
+      if (!roadsListed) return pointsOnlyCost[EC[k]];
       return EN[k] || ER[k] ? OFF_LIST_COST : UNNAMED_COST;
     };
     const NS = N * S;
@@ -696,14 +781,14 @@ export function roads(data) {
         goal = st;
         break;
       }
-      if (j < L && pnode[j] === u) relax(st + 1, d, st, -1); // reached the next map point
       for (let q = outN[u]; q < outN[u + 1]; q++) {
         const k = outE[q];
         const f = outF[q];
         const v = f ? EB[k] : EA[k];
         const l = LEN[k];
         const code = k * 2 + f;
-        if (j < L && on(k, j)) relax(v * S + j + 1, d + l, st, code); // turned onto the next road on the list
+        const next = doneAfter(k, j);
+        if (next > j) relax(v * S + next, d + l * (on(k, j) ? 1 : other(k)), st, code); // the next road, or points passed
         relax(v * S + j, d + l * (j > 0 && on(k, j - 1) ? 1 : other(k)), st, code);
       }
     }
@@ -725,7 +810,7 @@ export function roads(data) {
       if (via[st] >= 0) steps.push({ k: via[st] >> 1, f: via[st] & 1, j: prev[st] % S, j2: st % S });
     }
     steps.reverse();
-    return buildLine(steps, list, on);
+    return buildLine(steps, list, on, roadsListed);
   }
 
   /**
@@ -734,9 +819,10 @@ export function roads(data) {
    *   with j list items done before it and j2 after it
    * @param {RouteItem[]} list
    * @param {(k: number, j: number) => boolean} on is piece k one of the roads of list item j?
+   * @param {boolean} roadsListed false: the list has map points only, so no piece is "off the list"
    * @returns {RouteResult}
    */
-  function buildLine(steps, list, on) {
+  function buildLine(steps, list, on, roadsListed) {
     const L = list.length;
     /** @type {LngLat[]} */
     const coords = [];
@@ -750,21 +836,22 @@ export function roads(data) {
     steps.forEach(step => {
       const pts = step.f ? PTS[step.k] : PTS[step.k].slice().reverse();
       const name = label(step.k);
-      // which list item this piece counts for (-1: none, it only joins them up)
+      // which listed road this piece counts for (-1: none, it only joins them up)
       let which = -1;
-      if (step.j2 > step.j) which = step.j;
+      if (step.j2 > step.j && on(step.k, step.j)) which = step.j;
       else if (step.j > 0 && on(step.k, step.j - 1)) which = step.j - 1;
+      const listed = which >= 0 || !roadsListed;
       pts.forEach((p, i) => {
         if (coords.length && i === 0) return; // the first point is the last point of the piece before
         if (coords.length) {
           pieceNoStop.push(noStop[EC[step.k]]);
-          onList.push(which >= 0 || !L ? 1 : 0);
+          onList.push(listed ? 1 : 0);
         }
         coords.push([Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5]);
         labels.push(name);
       });
-      if (which >= 0) {
-        perItem[which] += LEN[step.k];
+      if (listed) {
+        if (which >= 0) perItem[which] += LEN[step.k];
         run = null;
       } else {
         if (!run) {
@@ -948,12 +1035,33 @@ export function nearestStop(p, stops, max) {
 }
 
 /**
+ * What a published route rests on (the server keeps it with the route, and riders are told):
+ *   { kind: 'permit', ... }  the owner checked a taxi permit: the checks of permit-check.js (pass or warn), the owner's
+ *                            tick that they saw the original, and the month it is valid until ('' when not found).
+ *                            Riders see FROM A TAXI PERMIT.
+ *   { kind: 'riders' }       riders suggested and voted for this way, and the owner checked it on the map.
+ *                            Riders see CONFIRMED BY RIDERS.
+ * @typedef {{ kind: 'permit', checks: Record<'document' | 'valid' | 'route' | 'connected', 'pass' | 'warn'>,
+ *   seen: true, validUntil: string } | { kind: 'riders' }} LineEvidence
+ */
+
+/**
+ * A route ready to publish (POST /api/lines): a taxi line in the shape of data/network.json lines, plus what it rests
+ * on. status 'permit' is the v0.13 kind, kept for routes published without evidence.
+ * @typedef {Omit<Line, 'status' | 'permit'> & {
+ *   status: 'permit' | 'verified' | 'confirmed',
+ *   source?: 'riders',
+ *   permit?: { listed: string[], checks?: Record<string, 'pass' | 'warn'>, seen?: true, validUntil?: string },
+ * }} PublishLine
+ */
+
+/**
  * A drawn route as a taxi line to publish. Riders see toName on the taxi sign ("Toward Durban CBD").
  * @param {RouteResult} res from roads().route(), ok
  * @param {{id?: string, fromName: string, toName: string, from?: string | null, to?: string | null, corridor?: string,
- *   name?: string, replaces?: string[], listed?: string[], path?: string[]}} o
+ *   name?: string, replaces?: string[], listed?: string[], path?: string[], evidence?: LineEvidence}} o
  *   path: the roads and map points the route follows, for its id (listed when not given)
- * @returns {Line}
+ * @returns {PublishLine}
  */
 export function toLine(res, o) {
   // where the route itself starts and ends (to about 1 km, so a slightly different tap is still the same route) is
@@ -961,7 +1069,9 @@ export function toLine(res, o) {
   const ends = (res.coords || []).filter((_, i, all) => i === 0 || i === all.length - 1);
   const [first, last] = ends.map(c => c.map(n => n.toFixed(2)).join(','));
   const id = o.id || lineId(o.fromName, o.toName, [first || '', ...(o.path || o.listed || []), last || '']);
-  return {
+  const listed = (o.listed || []).slice(0, 60);
+  /** @type {PublishLine} */
+  const line = {
     id,
     corridor: o.corridor || id,
     from: o.from || null,
@@ -976,7 +1086,50 @@ export function toLine(res, o) {
     roads: res.roads,
     nostop: res.nostop,
     replaces: o.replaces || [],
-    permit: { listed: (o.listed || []).slice(0, 60) },
+    permit: { listed },
+  };
+  const evidence = o.evidence;
+  if (evidence?.kind === 'permit') {
+    line.status = 'verified';
+    line.permit = { listed, checks: { ...evidence.checks }, seen: true, validUntil: evidence.validUntil };
+  } else if (evidence?.kind === 'riders') {
+    // riders' way: nothing of a permit goes with it
+    line.status = 'confirmed';
+    line.source = 'riders';
+    delete line.permit;
+  }
+  return line;
+}
+
+/**
+ * A way riders rode, ready for the route editor: its start, its end, and map points along it, one about every `every`
+ * metres (further apart on a long way, so there are never more than `max`). Drawing the route through the points
+ * follows the real roads the riders took, and the points are real recorded positions, never made up in between.
+ * @param {LngLat[]} pts the recorded way, in order
+ * @param {{ every?: number, max?: number }} [options] every: metres between points (400); max: most points (40)
+ * @returns {{ from: LngLat, to: LngLat, points: LngLat[] } | null} null when it is not a way (fewer than 2 points)
+ */
+export function pointsAlong(pts, { every = 400, max = 40 } = {}) {
+  if (!Array.isArray(pts) || pts.length < 2) return null;
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) total += dist(pts[i - 1], pts[i]);
+  const step = Math.max(every, total / (max + 1));
+  /** @type {LngLat[]} */
+  const points = [];
+  let walked = 0;
+  let nextAt = step;
+  for (let i = 1; i < pts.length - 1; i++) {
+    walked += dist(pts[i - 1], pts[i]);
+    // a point closer than half a step to the end adds nothing: the end is there
+    if (walked >= nextAt && total - walked >= step / 2) {
+      points.push([pts[i][0], pts[i][1]]);
+      nextAt = walked + step;
+    }
+  }
+  return {
+    from: [pts[0][0], pts[0][1]],
+    to: [pts[pts.length - 1][0], pts[pts.length - 1][1]],
+    points: points.slice(0, max),
   };
 }
 

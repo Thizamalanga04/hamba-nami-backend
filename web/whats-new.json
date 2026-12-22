@@ -1,0 +1,11 @@
+{
+  "0.15.0": [
+    "Log in with a passkey: your fingerprint or screen lock. No email, no phone number, no password. Or keep using Hamba nami as a guest.",
+    "Your trips: Hamba nami keeps the trips you take and remembers the ones you repeat, like going to work. Log in to keep them when you change phones.",
+    "Check routes: say whether taxis really go the way a line shows, and vote for the right way.",
+    "Route feedback: tell us about a wrong route, a missing route or a wrong stop, from the menu.",
+    "Every taxi line says how sure we are: estimated from road maps, confirmed by riders, or from a taxi permit. When riders say a line may be wrong, you see a warning.",
+    "A new menu: your profile, your trips, checking routes, feedback and settings in one place.",
+    "Updates reach your phone sooner, and you can install Hamba nami on any phone: find Install in the menu."
+  ]
+}

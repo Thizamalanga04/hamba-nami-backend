@@ -1,5 +1,5 @@
 /* How the page tells the owner what is happening: the short message under each step, buttons that are busy
-   waiting for something, and distances in words. Screen readers hear the messages too: progress and good news
+   waiting for something, and distances and dates in words. Screen readers hear the messages too: progress and good news
    politely when they finish speaking (role="status"), problems straight away (role="alert"). */
 
 /** @typedef {'info' | 'good' | 'bad'} MessageKind */
@@ -38,3 +38,16 @@ export const isBusy = button => button.getAttribute('aria-disabled') === 'true';
  * @param {number} metres
  */
 export const formatKm = metres => `${(metres / 1000).toFixed(1)} km`;
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * A day for the owner, e.g. "22 Dec 2026", on this phone's calendar. Never a clock time: the app shows no times.
+ * @param {number | string} when ms or an ISO date
+ * @returns {string} '' when it is not a date
+ */
+export function formatDate(when) {
+  const date = new Date(when);
+  if (Number.isNaN(date.getTime())) return '';
+  return `${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+}

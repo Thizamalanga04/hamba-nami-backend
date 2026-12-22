@@ -1,6 +1,7 @@
-/* Home: "Where to?", your saved places, where you are, "Heading to work?" and the taxis you can walk to. */
+/* Home: "Where to?", your saved places, your trips, where you are, the trip you probably take now ("Going to
+   Warwick?", else "Heading to work?") and the taxis you can walk to. */
 import { dist } from '../../geo.js';
-import { nearby, plan as planTrip } from '../../planner.js';
+import { nearby, plan as planRoutes } from '../../planner.js';
 import { $ } from '../../shared/dom.js';
 import { html, icon, nothing, setHTML } from '../../shared/html.js';
 import { toast } from '../../shared/toast.js';
@@ -9,10 +10,13 @@ import { fitTo } from '../camera.js';
 import { DISTANCE } from '../config.js';
 import { startGPS } from '../gps.js';
 import { isMapReady } from '../mapview.js';
-import { origin } from '../planning.js';
+import { lineById, origin, routeStatus } from '../planning.js';
 import { invalidate, registerView } from '../render.js';
 import { S, storage } from '../state.js';
+import { introShowing } from '../intro.js';
+import { leastSureLine, statusBadge, statusTag } from '../status.js';
 import { summary, shortName } from '../trip.js';
+import { homeTrips, likelyTrip, planTrip, renderTripsRow, tripName } from '../tripsui.js';
 
 /** @typedef {import('../../planner.js').NearbyLine} NearbyLine */
 
@@ -32,22 +36,47 @@ function nearYou(/** @type {import('../../geo.js').LngLat} */ p) {
   return near.list;
 }
 
-/** "Heading to work?": planned only when the start, Work or the preference changes. */
-const suggestion = { key: '', /** @type {import('../../planner.js').Option | null} */ option: null };
+/** @typedef {import('../../planner.js').Option} Option */
+/** @typedef {import('../../shared/community-rules.js').Trip} Trip */
 
-function workSuggestion() {
-  const O = origin();
-  const work = S.saved.work;
-  if (!O || !work || S.home.suggestionDismissed || !S.graph) return null;
-  if (dist(O.p, work.p) < DISTANCE.atPlace) return null; // you are at work already
-  const key = [O.p.map(n => n.toFixed(4)), work.p, S.pref].join('|');
-  if (key !== suggestion.key) {
-    suggestion.key = key;
-    const best = planTrip(S.graph, O.p, work.p, S.pref)[0];
-    suggestion.option = best && !best.walkOnly ? best : null;
+/** Best taxi routes for the home card, worked out again only when the start, the destination or the preference
+    changes (a few are kept: the card may try your usual trip, then Work). */
+const plans = new Map();
+
+/** The best way by taxi from `from` to `to`, or null when there is none (or it is close enough to walk). */
+function bestByTaxi(
+  /** @type {import('../../geo.js').LngLat} */ from,
+  /** @type {import('../../geo.js').LngLat} */ to,
+) {
+  const key = [from.map(n => n.toFixed(4)), to, S.pref].join('|');
+  if (!plans.has(key)) {
+    if (plans.size >= 4) plans.clear();
+    const best = planRoutes(S.graph, from, to, S.pref)[0];
+    plans.set(key, best && !best.walkOnly ? best : null);
   }
-  return suggestion.option;
+  return /** @type {Option | null} */ (plans.get(key));
 }
+
+/**
+ * The card on home: the trip the rider usually takes about now ("Going to Warwick?"), else "Heading to work?".
+ * "No" puts it away until the app is opened again.
+ * @returns {{ trip: Trip | null, option: Option } | null}
+ */
+function homeSuggestion() {
+  if (S.home.suggestionDismissed || !S.graph) return null;
+  const O = origin();
+  const trip = likelyTrip();
+  const tripStart = trip && (trip.from || O);
+  const tripOption = trip && tripStart && bestByTaxi(tripStart.p, trip.to.p);
+  if (trip && tripOption) return { trip, option: tripOption };
+  const work = S.saved.work;
+  if (!O || !work || dist(O.p, work.p) < DISTANCE.atPlace) return null; // you are at work already
+  const option = bestByTaxi(O.p, work.p);
+  return option ? { trip: null, option } : null;
+}
+
+/** The card's trip when it shows one ("Take a taxi" plans it), else null (it plans the trip to Work). */
+let suggestedTrip = /** @type {Trip | null} */ (null);
 
 const LOCATION_CARD = {
   off: {
@@ -80,9 +109,12 @@ function renderChips() {
         ${icon(key)}${S.saved[key] ? (key === 'home' ? 'Home' : 'Work') : key === 'home' ? 'Set home' : 'Set work'}
       </button>`,
   );
-  const recent = S.recent.slice(0, 4).map(
-    (r, i) =>
-      html`<button type="button" class="cc" data-action="recent" data-i="${i}">
+  // a destination already in "Your trips" (from your location) is not shown twice
+  const inTrips = new Set(homeTrips().flatMap(t => (t.from ? [] : [t.to.name])));
+  const recent = S.recent.slice(0, 4).map((r, i) =>
+    inTrips.has(r.name)
+      ? nothing
+      : html`<button type="button" class="cc" data-action="recent" data-i="${i}">
           ${icon('hist')}<span class="clip">${shortName(r.name)}</span>
         </button>`,
   );
@@ -111,14 +143,35 @@ function renderLocationCard() {
   );
 }
 
-function renderSuggestion() {
-  const o = workSuggestion();
-  $('suggest').hidden = !o;
-  if (o) $('sg-route').textContent = summary(o);
+/** How sure a suggested route is (owner rule: every taxi line says so): as sure as its least sure taxi. */
+function sureOf(/** @type {import('../../planner.js').Option} */ option) {
+  const kind = routeStatus(option);
+  return kind ? html`<p class="sg-sure">${statusBadge(kind)}</p>` : nothing;
 }
 
-/** An "estimated" tag: the short visible word, the whole word for screen readers. */
-const estimatedTag = html`<span class="tagx" aria-hidden="true">EST.</span><span class="sr-only">, estimated</span>`;
+function renderSuggestion() {
+  const shown = homeSuggestion();
+  const card = $('suggest');
+  suggestedTrip = shown && shown.trip;
+  card.hidden = !shown;
+  if (!shown) return;
+  const trip = shown.trip;
+  setHTML(
+    card,
+    html`<div class="sg">
+        <span class="sgi" aria-hidden="true">${icon(trip ? (trip.saved ? 'star-on' : 'hist') : 'work')}</span>
+        <div>
+          <h2 class="card-title">${trip ? `Going to ${tripName(trip)}?` : 'Heading to work?'}</h2>
+          <p class="sub" id="sg-route">${summary(shown.option)}</p>
+          ${sureOf(shown.option)}
+        </div>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn ghost" id="sg-no" data-action="suggest-no">No</button
+        ><button type="button" class="btn solid" id="sg-go" data-action="suggest-go">Take a taxi</button>
+      </div>`,
+  );
+}
 
 function renderNear() {
   const list = $('near');
@@ -154,7 +207,7 @@ function renderNear() {
         <span class="lic taxi">${icon('taxi')}</span>
         <span class="lt"><b>Toward ${shortName(n.toward)}</b
           ><small>Stand on ${n.road || 'the main road'}${n.lines.length > 1 ? ` · ${n.lines.length} taxi lines` : ''}</small></span
-        >${n.status === 'confirmed' ? nothing : estimatedTag}
+        >${statusTag(leastSureLine(n.lines.map(lineById)))}
       </button>`,
   );
   let note = nothing;
@@ -166,26 +219,41 @@ function renderNear() {
     </p>`;
   }
   if (!lines.length) {
-    const seen = new Set();
     const net = /** @type {import('../../planner.js').Network} */ (S.net);
-    all = html`${net.lines
-      .filter(L => {
-        const key = [L.fromName || L.from, L.toward].sort().join('|');
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      })
-      .map(
-        L =>
-          html`<button type="button" class="li" data-action="line" data-id="${L.id}">
-            <span class="lic taxi">${icon('taxi')}</span>
-            <span class="lt"><b>${shortName(L.fromName || 'Pick-up')} ↔ ${shortName(L.toward)}</b
-              ><small>${L.via && L.via.length ? `Via ${L.via.slice(0, 3).join(', ')}` : 'Route from a taxi permit'}</small></span
-            >${L.status === 'confirmed' ? nothing : estimatedTag}
-          </button>`,
-      )}`;
+    all = html`${pairs(net.lines).map(({ first: L, both }) => {
+      // the row stands for both directions: it shows the less sure of the two (a CHECK on either one warns)
+      const shown = leastSureLine(both) || L;
+      return html`<button type="button" class="li" data-action="line" data-id="${L.id}">
+        <span class="lic taxi">${icon('taxi')}</span>
+        <span class="lt"><b>${shortName(L.fromName || 'Pick-up')} ↔ ${shortName(L.toward)}</b
+          ><small>${L.via && L.via.length ? `Via ${L.via.slice(0, 3).join(', ')}` : 'Route from a taxi permit'}</small></span
+        >${statusTag(shown)}
+      </button>`;
+    })}`;
   }
   setHTML(list, html`${rows}${note}${all}`);
+}
+
+/**
+ * The lines in pairs of places: a line and the one back the other way are one row ("Montclair ↔ Durban CBD"). The
+ * ends are matched by their short names, as the rider reads them ("Durban CBD (Warwick ranks)" is "Durban CBD").
+ * @template {{ fromName?: string, from?: string, toward: string }} L
+ * @param {L[]} lines
+ * @returns {Array<{ first: L, both: L[] }>}
+ */
+export function pairs(lines) {
+  /** @type {Map<string, { first: L, both: L[] }>} */
+  const byPlaces = new Map();
+  for (const L of lines) {
+    const key = [shortName(L.fromName || L.from), shortName(L.toward)]
+      .map(name => name.toLowerCase())
+      .sort()
+      .join('|');
+    const pair = byPlaces.get(key);
+    if (pair) pair.both.push(L);
+    else byPlaces.set(key, { first: L, both: [L] });
+  }
+  return [...byPlaces.values()];
 }
 
 /** Frame the map once: you and the taxi roads you can walk to, or every taxi line when we don't know where you are. */
@@ -213,7 +281,8 @@ function frameHome() {
 
 /** Touch phones, first visit: one tip about pressing and holding the map. */
 function firstVisitTip() {
-  if (!S.net || storage.get('tip', false) || !matchMedia('(pointer: coarse)').matches) return;
+  // not behind the first-run intro: the tip waits until the rider is in the app (the intro redraws when it ends)
+  if (!S.net || introShowing() || storage.get('tip', false) || !matchMedia('(pointer: coarse)').matches) return;
   storage.set('tip', true);
   setTimeout(() => {
     if (S.view === 'home') toast('Tip: press and hold the map to choose an exact spot.', { ms: 5000 });
@@ -222,6 +291,7 @@ function firstVisitTip() {
 
 registerView('home', () => {
   renderChips();
+  renderTripsRow();
   renderLocationCard();
   renderSuggestion();
   renderNear();
@@ -251,7 +321,8 @@ export const homeActions = {
     invalidate();
   },
   'suggest-go'() {
-    chooseDestination(S.saved.work);
+    if (suggestedTrip) planTrip(suggestedTrip);
+    else chooseDestination(S.saved.work);
   },
   near(/** @type {DOMStringMap} */ d) {
     const n = near.list[Number(d.i)];

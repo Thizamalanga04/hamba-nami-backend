@@ -1,8 +1,9 @@
 /* The map on the owner page. Think of it as a stack of see-through sheets, one per kind of line:
-   the estimated taxi lines (faint grey), the published permit routes (mint), the way back (dashed),
-   the route being drawn (bright green, gold where it uses roads the permit does not list) and the
-   start, end and map points on top. The page hands over a fresh MapView after every change; this file
-   only draws it. */
+   the estimated taxi lines (faint grey), the published routes (mint), a line riders voted on (gold) with the other
+   ways they suggested (one colour each, labelled "Way 1", "Way 2"...), the way back (dashed), the route being drawn
+   (bright green, gold where it uses roads the permit does not list), a spot a rider's feedback points at (red), and
+   the start, end and map points on top. The page hands over a fresh MapView after every change; this file only
+   draws it. */
 import { bounds, collection, createMap, lineFeature, pointFeature } from '../shared/mapkit.js';
 import { reducedMotion } from '../shared/dom.js';
 
@@ -11,6 +12,14 @@ import { reducedMotion } from '../shared/dom.js';
 /** @typedef {import('./data.js').RouteItem} RouteItem */
 /** @typedef {import('./data.js').RouteResult} RouteResult */
 /** @typedef {import('./data.js').Place} Place */
+
+/**
+ * A line riders voted on, and the other ways they suggested for it (Rider reviews).
+ * @typedef {object} ReviewView
+ * @property {LngLat[] | null} line the line they voted on (null when it is no longer known)
+ * @property {Array<{ n: number, coords: LngLat[], shown: boolean }>} ways n: its number in the list (1, 2, ...);
+ *   shown: picked with Show, drawn bold
+ */
 
 /**
  * Everything the map shows.
@@ -23,6 +32,8 @@ import { reducedMotion } from '../shared/dom.js';
  * @property {Place | null} from
  * @property {Place | null} to
  * @property {RouteItem[]} points map points the route must pass
+ * @property {ReviewView | null} review
+ * @property {LngLat | null} spot a spot from a rider's feedback
  */
 
 /* MapLibre paints with plain colour values, not CSS variables. These match the tokens in base.css. */
@@ -37,12 +48,30 @@ const COLOUR = {
   point: '#ffb81c', // --gold
   label: '#ffffff',
   labelHalo: '#0f1318',
+  voted: '#ffb81c', // --gold: the line riders voted on is still an estimate or a route under review
+  spot: '#de3831', // --red
 };
+
+/** One colour per way riders suggested, in turn (owner.css .way-1 ... .way-5 use the same). */
+const WAY_COLOURS = ['#5aa9ff', '#e879f9', '#fb923c', '#22d3ee', '#a3e635'];
+/** @param {number} n a way's number (1, 2, ...) */
+const wayColour = n => WAY_COLOURS[(n - 1) % WAY_COLOURS.length];
 
 /** Where the map opens: Durban south, from Yellowwood Park to the CBD. */
 const START_VIEW = { center: /** @type {LngLat} */ ([30.97, -29.89]), zoom: 11.3 };
 
-const SOURCES = ['estimated', 'published', 'back', 'route', 'off-list', 'points'];
+const SOURCES = [
+  'estimated',
+  'published',
+  'voted',
+  'ways',
+  'way-labels',
+  'back',
+  'route',
+  'off-list',
+  'spot',
+  'points',
+];
 
 /** @type {import('maplibre-gl').Map | null} */
 let map = null;
@@ -93,6 +122,24 @@ function addLayers() {
     },
   });
   map.addLayer({
+    id: 'voted',
+    type: 'line',
+    source: 'voted',
+    layout: round,
+    paint: { 'line-color': COLOUR.voted, 'line-width': 5, 'line-opacity': 0.9 },
+  });
+  map.addLayer({
+    id: 'ways',
+    type: 'line',
+    source: 'ways',
+    layout: round,
+    paint: {
+      'line-color': ['get', 'colour'],
+      'line-width': ['case', ['get', 'shown'], 7, 4],
+      'line-opacity': ['case', ['get', 'shown'], 1, 0.85],
+    },
+  });
+  map.addLayer({
     id: 'back',
     type: 'line',
     source: 'back',
@@ -121,6 +168,17 @@ function addLayers() {
     paint: { 'line-color': COLOUR.offList, 'line-width': 6 },
   });
   map.addLayer({
+    id: 'spot',
+    type: 'circle',
+    source: 'spot',
+    paint: {
+      'circle-radius': 10,
+      'circle-color': COLOUR.spot,
+      'circle-stroke-color': COLOUR.label,
+      'circle-stroke-width': 3,
+    },
+  });
+  map.addLayer({
     id: 'points',
     type: 'circle',
     source: 'points',
@@ -145,7 +203,26 @@ function addLayers() {
     },
     paint: { 'text-color': COLOUR.label, 'text-halo-color': COLOUR.labelHalo, 'text-halo-width': 1.6 },
   });
+  map.addLayer({
+    id: 'way-labels',
+    type: 'symbol',
+    source: 'way-labels',
+    layout: {
+      'text-field': ['get', 'label'],
+      'text-font': ['Noto Sans Medium'],
+      'text-size': 13,
+      'text-anchor': 'center',
+    },
+    paint: { 'text-color': ['get', 'colour'], 'text-halo-color': COLOUR.labelHalo, 'text-halo-width': 2 },
+  });
 }
+
+/**
+ * The point halfway along a line, where its label goes.
+ * @param {LngLat[]} coords
+ * @returns {LngLat}
+ */
+const middleOf = coords => coords[Math.floor(coords.length / 2)];
 
 /**
  * The stretches of a route on roads the permit does not list. They are drawn gold so the owner checks them.
@@ -194,6 +271,18 @@ export function drawMap(view) {
   show('route', view.route ? [lineFeature(view.route.coords)] : []);
   show('back', view.back ? [lineFeature(view.back.coords)] : []);
   show('off-list', view.route ? offListStretches(view.route).map(stretch => lineFeature(stretch)) : []);
+  const review = view.review;
+  show('voted', review?.line ? [lineFeature(review.line)] : []);
+  const ways = review ? review.ways : [];
+  show(
+    'ways',
+    ways.map(way => lineFeature(way.coords, { colour: wayColour(way.n), shown: way.shown })),
+  );
+  show(
+    'way-labels',
+    ways.map(way => pointFeature(middleOf(way.coords), { colour: wayColour(way.n), label: `Way ${way.n}` })),
+  );
+  show('spot', view.spot ? [pointFeature(view.spot)] : []);
 
   /** @type {import('geojson').Feature[]} */
   const points = [];

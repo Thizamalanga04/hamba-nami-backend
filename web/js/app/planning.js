@@ -1,12 +1,13 @@
 /* Planning a trip on the phone. Walks follow real streets: the street data comes in ~2 km squares, fetched only
    around the trip. If the streets cannot load in time (no signal), walks are drawn as straight dashed lines. */
-import { plan as planTrip } from '../planner.js';
+import { cleanReview, plan as planTrip } from '../planner.js';
 import { create as createWalker } from '../walk.js';
 import { fetchJSON, within } from '../shared/fetch.js';
 import { say } from '../shared/announce.js';
 import { DISTANCE, TIMING } from './config.js';
 import { invalidate } from './render.js';
 import { S } from './state.js';
+import { lineStatus, tripStatus } from './status.js';
 import { rides, shortName } from './trip.js';
 
 /** @typedef {import('./state.js').Place} Place */
@@ -22,10 +23,53 @@ export function origin() {
   return null;
 }
 
-/** A taxi line is an estimate until riders confirm it (owner rule: the app always says so). */
-export function isEstimated(/** @type {string | undefined} */ lineId) {
-  const line = lineId && S.graph ? S.graph.byId[lineId] : null;
-  return !line || line.status !== 'confirmed';
+/** A taxi line by id, as the planner has it (with what riders decided about it), or null. */
+export const lineById = (/** @type {string | null | undefined} */ lineId) =>
+  (lineId && S.graph && S.graph.byId[lineId]) || null;
+
+/** How sure we are of a taxi line now (status.js), by id. A line we do not know of is an estimate. */
+export const statusOf = (/** @type {string | null | undefined} */ lineId) => lineStatus(lineById(lineId));
+
+/**
+ * The taxi lines a rider could get into on one taxi step. Where several lines go the same way from the same road the
+ * planner makes them one choice ("any of those taxis will do"), and the rider cannot tell which line a taxi follows,
+ * so every one of them counts.
+ * @param {import('../planner.js').Leg} leg
+ */
+export const stepLineIds = leg => (leg.lines && leg.lines.length ? leg.lines : [leg.line]);
+
+/**
+ * How sure a taxi step is: as sure as the least sure line a rider could get into there.
+ * @param {import('../planner.js').Leg} leg
+ * @returns {import('./status.js').Sureness}
+ */
+export const stepStatus = leg => tripStatus(stepLineIds(leg).map(lineById)) || 'estimated';
+
+/**
+ * How sure a whole route is: as sure as the least sure line a rider could get into anywhere on it. The one rule for
+ * the home card, the lists, the route preview, Go mode, shared text and what a screen reader says, so a route never
+ * carries two different labels. null for a walk.
+ * @param {import('../planner.js').Option} option
+ */
+export const routeStatus = option => tripStatus(rides(option).flatMap(leg => stepLineIds(leg).map(lineById)));
+
+/** Counts each change to what riders decided, so the routes on screen are planned again (disputed lines rank last). */
+let reviewsSeen = 0;
+
+/**
+ * Riders' decision about a line changed (this rider voted, or suggested a way): keep the new one everywhere the app
+ * reads it (S.reviews, the line in S.net and in the planner's copy), so every screen shows the new status.
+ * @param {string} lineId
+ * @param {unknown} review as the server sent it
+ */
+export function setLineReview(lineId, review) {
+  const clean = cleanReview(review);
+  if (!clean) return;
+  S.reviews = { ...S.reviews, [lineId]: clean };
+  const inNet = S.net ? S.net.lines.find(l => l.id === lineId) : null;
+  for (const line of [inNet, lineById(lineId)]) if (line) line.review = clean;
+  reviewsSeen++;
+  invalidate();
 }
 
 let seq = 0;
@@ -34,7 +78,7 @@ export const planVersion = () => seq;
 
 /**
  * What a plan was made for: the start (just "your location" for GPS, so moving does not re-plan), the destination,
- * the preference, and whether the taxi lines had loaded.
+ * the preference, whether the taxi lines had loaded, and what riders had decided about them.
  */
 function planInputs() {
   const O = origin();
@@ -43,6 +87,7 @@ function planInputs() {
     S.to ? S.to.p.join() : '-',
     S.pref,
     S.graph ? 'lines' : S.netFailed ? 'failed' : '-',
+    reviewsSeen,
   ].join('|');
 }
 let plannedFor = '';

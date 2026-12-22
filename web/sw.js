@@ -10,14 +10,16 @@
    Safe updates: a new version is packed in full while the old one keeps running, then waits. Both pages (the rider
    app and the owner page) say "A new version is ready" with an Update button (web/js/shared/sw-client.js) and only
    switch when the person taps it, never in the middle of a trip. If packing fails (weak signal), the old version
-   simply stays.
+   simply stays. The browser compares this file with its copy to find a new version: at every fresh start, and also
+   whenever the app comes back to the screen or the phone has signal again (sw-client.js asks it to), because apps on
+   a home screen are seldom started fresh.
 
    Written by scripts, never by hand: VERSION by scripts/release.sh; REVISION, STATIC_REVS and the SHELL list by
    scripts/stamp-sw.mjs (npm run stamp; release.sh runs it for you). REVISION changes whenever any shell file changes,
    so every change reaches phones, and the shell files always come from the same version. */
 
-const VERSION = '0.14.4';
-const REVISION = 'caab2fea472b';
+const VERSION = '0.15.0';
+const REVISION = '2c1d13d756c5';
 
 // @static-start
 const STATIC_REVS = {
@@ -31,7 +33,9 @@ const STATIC_REVS = {
 // @shell-start
 const SHELL = [
   './',
+  'account.css',
   'base.css',
+  'community.css',
   'data/network.json',
   'icons/apple-touch-icon.png',
   'icons/favicon-32.png',
@@ -40,45 +44,67 @@ const SHELL = [
   'icons/icon.svg',
   'index.html',
   'js/app/about.js',
+  'js/app/account.js',
   'js/app/actions.js',
   'js/app/camera.js',
   'js/app/config.js',
+  'js/app/feedback.js',
   'js/app/gps.js',
+  'js/app/intro.js',
   'js/app/main.js',
   'js/app/mapview.js',
+  'js/app/menu.js',
   'js/app/nav.js',
+  'js/app/passkey.js',
   'js/app/planning.js',
+  'js/app/profile.js',
   'js/app/recorder.js',
   'js/app/render.js',
   'js/app/share.js',
   'js/app/state.js',
+  'js/app/status.js',
   'js/app/trip.js',
+  'js/app/trips.js',
+  'js/app/tripsui.js',
+  'js/app/tripsync.js',
+  'js/app/updates.js',
   'js/app/views/home.js',
   'js/app/views/pick.js',
   'js/app/views/preview.js',
+  'js/app/views/review.js',
   'js/app/views/ride.js',
   'js/app/views/search.js',
+  'js/app/whatsnew.js',
+  'js/boot.js',
   'js/geo.js',
   'js/mapstyle.js',
+  'js/owner/access.js',
   'js/owner/api.js',
   'js/owner/data.js',
   'js/owner/editor.js',
+  'js/owner/evidence.js',
   'js/owner/feedback.js',
+  'js/owner/inbox.js',
   'js/owner/main.js',
   'js/owner/ocr.js',
   'js/owner/ownermap.js',
   'js/owner/publish.js',
+  'js/owner/reviews.js',
   'js/owner/suggestions.js',
   'js/owner/tapmode.js',
+  'js/permit-check.js',
   'js/permit.js',
   'js/planner.js',
   'js/search.js',
   'js/shared/announce.js',
+  'js/shared/api.js',
+  'js/shared/community-rules.js',
   'js/shared/dialog.js',
   'js/shared/dom.js',
   'js/shared/errors.js',
   'js/shared/fetch.js',
   'js/shared/html.js',
+  'js/shared/install.js',
   'js/shared/mapkit.js',
   'js/shared/storage.js',
   'js/shared/sw-client.js',
@@ -91,6 +117,7 @@ const SHELL = [
   'vendor/maplibre-gl.css',
   'vendor/maplibre-gl.js',
   'version.json',
+  'whats-new.json',
 ];
 // @shell-end
 
@@ -267,7 +294,12 @@ const servePage = async event => {
   return page || fetch(event.request);
 };
 
-/** @param {FetchEvent} event */
+/**
+ * A file of the app, from this version's box. version.json and whats-new.json are in the box too, so they always
+ * describe the code this phone runs: a fresher version.json from the internet would make the app say "Updated to"
+ * a version that is still waiting for the Update button, and What's new opens with no signal.
+ * @param {FetchEvent} event
+ */
 const serveShellFile = async event => {
   const cached = await caches.match(event.request, { cacheName: SHELL_CACHE });
   return cached || fetch(event.request);

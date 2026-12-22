@@ -7,10 +7,13 @@ import { $, delegate } from '../shared/dom.js';
 import { installErrorHandlers, logError } from '../shared/errors.js';
 import { fetchJSON, within } from '../shared/fetch.js';
 import { html } from '../shared/html.js';
-import { registerServiceWorker } from '../shared/sw-client.js';
-import { hideToast, isToastShown, toast } from '../shared/toast.js';
+import { toast } from '../shared/toast.js';
 import { appVersion, loadVersion, showAbout } from './about.js';
+import { accountActions, startAccount } from './account.js';
 import { dropPin, openSearch, selectOption, setPreference } from './actions.js';
+import { feedbackActions } from './feedback.js';
+import { introActions, introShowing, startIntro } from './intro.js';
+import { menuActions } from './menu.js';
 import { centreOn, fitTrip, sheetHeight, visibleArea } from './camera.js';
 import { TIMING } from './config.js';
 import { onFix, resumeGPSIfAllowed, startGPS } from './gps.js';
@@ -19,9 +22,12 @@ import { back, dialogHistory, startNav } from './nav.js';
 import { invalidate, onRender } from './render.js';
 import { shareRoute } from './share.js';
 import { S } from './state.js';
+import { startTrips, tripActions } from './tripsui.js';
+import { renderUpdateOffer, startUpdates, updateActions } from './updates.js';
 import { homeActions } from './views/home.js';
 import { namePickedSpot, pickActions } from './views/pick.js';
 import { previewActions } from './views/preview.js';
+import { reviewActions } from './views/review.js';
 import { closeReports, followAgain, onRideFix, rideActions, stopFollowing } from './views/ride.js';
 import { bindSearch, loadPlaces, searchActions } from './views/search.js';
 
@@ -42,6 +48,13 @@ const ACTIONS = {
   ...pickActions,
   ...previewActions,
   ...rideActions,
+  ...reviewActions,
+  ...accountActions,
+  ...introActions,
+  ...menuActions,
+  ...tripActions,
+  ...feedbackActions,
+  ...updateActions,
   'search-to'() {
     openSearch('to');
   },
@@ -140,28 +153,7 @@ function renderChrome() {
   $('recenter').hidden = !((S.view === 'preview' && S.opts.length) || (S.view === 'ride' && !S.ride.follow));
   $('recdot').hidden = !(S.view === 'ride' && S.ride.rec && s && s.kind === 'ride');
   if (S.view !== 'ride') $('reports').hidden = true;
-  if (shownUpdate && (S.view === 'ride' || !isToastShown('update'))) {
-    // the Update offer was put away (a trip started: tapping it would reload mid-trip) or pushed off by another
-    // message: offer it again later
-    pendingUpdate = shownUpdate;
-    shownUpdate = null;
-    hideToast('update');
-  }
-  if (pendingUpdate && S.view !== 'ride') {
-    if (isToastShown())
-      offerWhenToastGone(); // never over another message, e.g. "Thanks. We will check this route."
-    else offerUpdate();
-  }
-}
-
-let toastWait = 0;
-/** Look again shortly: plain messages go by themselves after a few seconds. */
-function offerWhenToastGone() {
-  if (toastWait) return;
-  toastWait = window.setTimeout(() => {
-    toastWait = 0;
-    invalidate();
-  }, 1000);
+  renderUpdateOffer();
 }
 
 /**
@@ -178,28 +170,6 @@ function watchSheet() {
   watcher.observe($('sheet'));
   watcher.observe($('instr'));
   addEventListener('resize', set);
-}
-
-/* ---------- a new version of the app ---------- */
-
-/** @type {(() => void) | null} */
-let pendingUpdate = null;
-
-/** @type {(() => void) | null} the Update offer on screen (or replaced by a later message) */
-let shownUpdate = null;
-
-function offerUpdate() {
-  const apply = pendingUpdate;
-  if (!apply) return;
-  pendingUpdate = null;
-  shownUpdate = apply;
-  const run = () => {
-    shownUpdate = null;
-    if (S.view === 'ride')
-      pendingUpdate = apply; // never mid-trip (the page reloads): offered again after it
-    else apply();
-  };
-  toast('A new version of Hamba nami is ready.', { action: { label: 'Update', run }, tag: 'update' });
 }
 
 /* ---------- data ---------- */
@@ -228,10 +198,36 @@ async function loadNetwork() {
     return;
   }
   const pub = await published;
-  S.net = withPublished(net, pub && Array.isArray(pub.lines) ? pub.lines : []);
+  // what riders decided about each line (peer review): { lineId: { s, y, n } }
+  S.reviews = pub && pub.reviews && typeof pub.reviews === 'object' ? pub.reviews : {};
+  S.net = withPublished(net, pub && Array.isArray(pub.lines) ? pub.lines : [], S.reviews);
   S.graph = prepare(S.net);
   showOverlays();
+  openShortcutWhenLoaded();
   invalidate(); // the preview plans again by itself (planIsStale)
+}
+
+/* ---------- shortcuts on the installed app's icon (manifest.webmanifest): ?go=search, ?go=review ---------- */
+
+/** The shortcut this page was opened with, used once (a reload or Back starts normally). */
+let shortcut = '';
+
+function readShortcut() {
+  shortcut = new URLSearchParams(location.search).get('go') || '';
+  if (shortcut) history.replaceState(history.state, '', location.pathname + location.hash);
+  if (introShowing()) shortcut = ''; // a first visit starts with the intro, never a shortcut
+  if (shortcut === 'search') {
+    shortcut = '';
+    openSearch('to');
+  }
+}
+
+/** Check routes lists the taxi lines near you, so it opens once they are loaded. */
+function openShortcutWhenLoaded() {
+  if (shortcut !== 'review') return;
+  shortcut = '';
+  const open = /** @type {Record<string, any>} */ (ACTIONS).review;
+  if (typeof open === 'function') open({}, document.body, new Event('click'));
 }
 
 function showOverlays() {
@@ -244,6 +240,7 @@ function showOverlays() {
 /* ---------- start ---------- */
 
 step('error log', () => installErrorHandlers({ version: appVersion, context: () => S.view }));
+step('intro', startIntro); // first, so a new rider sees it before anything else asks them something
 step('dialogs', () => setDialogHistory(dialogHistory));
 step('taps', () => {
   delegate(document.body, 'click', ACTIONS);
@@ -281,18 +278,12 @@ step('location', () => {
   });
   resumeGPSIfAllowed();
 });
+step('account', startAccount);
+step('trips', startTrips);
 step('data', () => {
   loadNetwork();
   loadVersion();
   setTimeout(loadPlaces, TIMING.searchPreloadMs);
 });
-step('offline', () => {
-  registerServiceWorker({
-    onUpdate(apply) {
-      pendingUpdate = apply;
-      if (S.view !== 'ride') offerUpdate(); // never interrupt a ride
-    },
-    // and never reload during one either, nor under an open question (e.g. "Send this ride?" after it)
-    busy: () => S.view === 'ride' || !!document.querySelector('dialog[open]'),
-  });
-});
+step('offline', startUpdates);
+step('shortcut', readShortcut);

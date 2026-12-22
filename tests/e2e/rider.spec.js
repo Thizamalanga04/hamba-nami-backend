@@ -113,11 +113,14 @@ test('Go mode: asks before recording, steps through the trip, and ends it', asyn
   await expect(page.locator('body')).not.toContainText(TIME_WORDS);
 });
 
-test('About explains the estimates and shows the version', async ({ page }) => {
+test('About explains how sure each route is and shows the version', async ({ page }) => {
   await openApp(page);
-  await page.locator('#info').click();
+  await page.locator('#menuBtn').click();
+  await page.getByRole('button', { name: 'About & privacy' }).click(); // About is in the menu
   await expect(page.locator('#dlg-title')).toHaveText('About Hamba nami');
-  await expect(page.locator('#dlg-body')).toContainText('The routes are estimates');
+  for (const words of ['ESTIMATED', 'CONFIRMED BY RIDERS', 'FROM A TAXI PERMIT', 'CHECK']) {
+    await expect(page.locator('#dlg-body .sure-key')).toContainText(words);
+  }
   await expect(page.locator('#ver')).toHaveText(/^\d+\.\d+\.\d+$/);
   await page.keyboard.press('Escape');
   await expect(page.locator('#dialog')).toBeHidden();

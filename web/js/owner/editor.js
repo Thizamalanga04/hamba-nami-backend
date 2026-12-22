@@ -1,10 +1,12 @@
 /* Step 3: the route. The roads found on the permit become a list the owner checks and fixes, like a to-do list:
    move a road up or down, remove it, use the suggested spelling, add a road or a point on the map. With a start
-   and an end chosen, "Draw the route" finds the line along those roads, in that order, and the way back if asked. */
+   and an end chosen, "Draw the route" finds the line along those roads, in that order, and the way back if asked.
+   The same step takes a way riders suggested (from Rider reviews, "Use this way"): its recorded positions become
+   map points about every 400 m, so the line is drawn along the real roads the riders took. */
 import { $, delegate, reducedMotion } from '../shared/dom.js';
 import { html, icon, nothing, setHTML } from '../shared/html.js';
 import { say } from '../shared/announce.js';
-import { MAP_POINT_NAMES } from '../permit.js';
+import { MAP_POINT_NAMES, pointsAlong } from '../permit.js';
 import { findPlace, isOnMap, nameNear, suggestPlaces } from './data.js';
 import { clearMessage, formatKm, isBusy, setBusy, showMessage } from './feedback.js';
 import { createSuggestions } from './suggestions.js';
@@ -19,10 +21,19 @@ import { startTapMode } from './tapmode.js';
 /** @typedef {import('./data.js').ParsedPermit} ParsedPermit */
 /** @typedef {import('./data.js').PermitRoute} PermitRoute */
 /** @typedef {import('./tapmode.js').TapTarget} TapTarget */
+/** @typedef {import('./data.js').Line} Line */
 
 /**
- * The route being made from the permit.
+ * Where the route being made comes from: a taxi permit (its text, names and numbers already removed, and the route on
+ * it in use), or a way riders suggested for a taxi line (`way` is its number in Rider reviews).
+ * @typedef {{ kind: 'permit', text: string, route: PermitRoute }
+ *   | { kind: 'riders', line: Line, published: boolean, way: number }} DraftSource
+ */
+
+/**
+ * The route being made.
  * @typedef {object} Draft
+ * @property {DraftSource | null} source null until a permit is read or a riders' way is used
  * @property {Place | null} from
  * @property {Place | null} to
  * @property {RouteItem[]} items roads and map points, in the order the taxi drives them
@@ -41,7 +52,7 @@ import { startTapMode } from './tapmode.js';
  */
 
 /** @type {Draft} */
-const draft = { from: null, to: null, items: [], route: null, back: null };
+const draft = { source: null, from: null, to: null, items: [], route: null, back: null };
 /** @type {ParsedPermit | null} */
 let permit = null;
 /** @type {RoadMap | null} */
@@ -96,6 +107,34 @@ export function startEditor(handlers) {
     if (draft.route) changed();
   });
   $('drawBtn').addEventListener('click', drawRoute);
+  $('wayClose').addEventListener('click', closeRiderWay);
+}
+
+/**
+ * Show step 3 (it starts hidden), and take keyboard and screen-reader users there when it was hidden.
+ * @param {{ always?: boolean }} [options] always: go there even when it was showing (the owner pressed a button in
+ *   another card, so they are somewhere else on the page)
+ */
+function revealStep({ always = false } = {}) {
+  const section = $('s-route');
+  const wasHidden = section.hidden;
+  section.hidden = false;
+  return () => {
+    if (!wasHidden && !always) return;
+    $('h-route').focus({ preventScroll: true });
+    section.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  };
+}
+
+/**
+ * Show the parts of step 3 that belong to a permit, or to a riders' way.
+ * @param {'permit' | 'riders'} kind
+ */
+function showMode(kind) {
+  $('wayNote').hidden = kind !== 'riders';
+  // riders voted on one direction: the way back is not theirs to publish
+  $('backField').hidden = kind === 'riders';
+  if (kind === 'riders') $('whichField').hidden = true;
 }
 
 /**
@@ -111,16 +150,62 @@ export async function openPermit(parsed, roads) {
   // setHTML leaves the list alone when it looks the same as before (the same permit read again), so the owner's
   // last choice would still show while Route 1 is loaded below: always show Route 1 here
   which.value = '0';
+  showMode('permit');
   $('whichField').hidden = parsed.routes.length < 2;
-  const section = $('s-route');
-  const wasHidden = section.hidden;
-  section.hidden = false;
+  const arrive = revealStep();
   await useRoute(0);
-  if (wasHidden) {
-    // the new step appears below: take screen-reader and keyboard users there, and scroll it into view
-    $('h-route').focus({ preventScroll: true });
-    section.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
-  }
+  arrive();
+}
+
+/**
+ * Open step 3 for a way riders suggested: its start, its end and map points along it, then draw it.
+ * @param {{ line: Line, published: boolean, way: number, pts: LngLat[] }} way
+ *   line: the taxi line riders voted on; way: its number in Rider reviews; pts: the way riders rode
+ * @param {RoadMap} roads
+ */
+export async function openRiderWay(way, roads) {
+  const along = pointsAlong(way.pts);
+  if (!along) return;
+  permit = null;
+  roadMap = roads;
+  routeVersion += 1; // a place search still running for a permit must not fill in this way's ends
+  endVersion.from += 1;
+  endVersion.to += 1;
+  stopFixing();
+  field('addRoad').value = '';
+  roadSuggestions.clear();
+  draft.source = { kind: 'riders', line: way.line, published: way.published, way: way.way };
+  draft.items = along.points.map((p, i) => ({ kind: 'point', key: `point-${i + 1}`, label: `Point ${i + 1}`, p }));
+  pointsAdded = along.points.length;
+  field('back').checked = false;
+  $('wayText').textContent =
+    `Way ${way.way} that riders suggested for ${way.line.name}. The points are where they rode: ` +
+    'draw the route and check on the map that it follows the roads they took.';
+  showMode('riders');
+  clearMessage($('infoMsg'));
+  const arrive = revealStep({ always: true });
+  const from = setEnd('from', { name: MAP_POINT_NAMES.from, p: along.from });
+  const to = setEnd('to', { name: MAP_POINT_NAMES.to, p: along.to });
+  renderItems();
+  arrive();
+  await drawRoute();
+  nameMapPoint('from', from);
+  nameMapPoint('to', to);
+}
+
+/** "Stop using this way": put the riders' way away, and go back to where the owner came from. */
+function closeRiderWay() {
+  draft.source = null;
+  draft.from = null;
+  draft.to = null;
+  draft.items = [];
+  field('from').value = '';
+  field('to').value = '';
+  listChanged();
+  $('s-route').hidden = true;
+  showMode('permit');
+  $('h-reviews').focus();
+  say('The riders’ way is put away.');
 }
 
 /** @param {PermitRoute} route */
@@ -133,6 +218,7 @@ const routeTitle = route => (route.from ? `${route.label}: ${route.from} to ${ro
 async function useRoute(index) {
   const route = permit.routes[index];
   const version = ++routeVersion;
+  draft.source = { kind: 'permit', text: permit.text, route };
   draft.items = roadMap.findRoads(route.text);
   draft.from = null;
   draft.to = null;
@@ -523,13 +609,18 @@ function findRoute() {
 }
 
 /**
- * What was drawn, in one sentence: "10.4 km, along 3 roads from the permit. Way back: 10.9 km."
+ * What was drawn, in one sentence: "10.4 km, along 3 roads from the permit. Way back: 10.9 km." (or, for a riders'
+ * way, "10.4 km, through the 14 points where riders rode.")
  * @param {RouteResult} route
  * @param {RouteResult | null} back
  * @param {RouteItem[]} usable
  * @param {number} leftOut roads not on the map
  */
 function drawSummary(route, back, usable, leftOut) {
+  if (draft.source?.kind === 'riders') {
+    const points = usable.filter(item => item.kind === 'point').length;
+    return `${formatKm(route.length_m)}, through the ${points} points where riders rode.`;
+  }
   const roads = usable.filter(item => item.kind === 'road').length;
   let text = `${formatKm(route.length_m)}, along ${roads} road${roads === 1 ? '' : 's'} from the permit`;
   if (leftOut) text += ` (${leftOut} not on the map, left out)`;

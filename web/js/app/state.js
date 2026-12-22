@@ -6,7 +6,7 @@ import { isFresh } from './recorder.js';
 /** @typedef {import('../geo.js').LngLat} LngLat */
 /** @typedef {import('../planner.js').Network} Network */
 /** @typedef {import('../planner.js').Option} Option */
-/** @typedef {'home' | 'search' | 'pick' | 'preview' | 'ride'} View */
+/** @typedef {'home' | 'search' | 'pick' | 'preview' | 'ride' | 'review'} View */
 /** @typedef {'to' | 'from' | 'home' | 'work'} Purpose what a search or a map pick is choosing */
 /** @typedef {'off' | 'asking' | 'on' | 'outside' | 'denied' | 'unsupported'} GpsState */
 /** @typedef {'change' | 'walk' | 'short'} Preference */
@@ -18,6 +18,20 @@ import { isFresh } from './recorder.js';
  * @property {string} kind 'gps' | 'pin' | 'stop' | a search kind
  * @property {string} [sub] second line in lists
  */
+
+/**
+ * The signed-in rider, as GET /api/me describes them; null for a guest.
+ * @typedef {object} Me
+ * @property {string} name the nickname they chose
+ * @property {string} since when they joined, 'YYYY-MM'
+ * @property {'rider' | 'owner' | 'association'} role
+ * @property {boolean} backup their trips are backed up to their account
+ * @property {number} votes how many lines they voted on
+ * @property {number} agreed votes that agreed with what riders decided
+ * @property {import('../shared/community-rules.js').Level} level
+ */
+
+/** What riders decided about one line, from GET /api/lines. @typedef {{ s: string, y: number, n: number }} LineReview */
 
 /** The phone's storage for this app; every key starts with "hn-". */
 export const storage = createStorage('hn-');
@@ -58,6 +72,14 @@ export const S = {
   netFailed: false,
   /** @type {any} the place search index, loaded on first use */
   places: null,
+  /** @type {Record<string, LineReview>} what riders decided about each line (peer review), by line id */
+  reviews: {},
+
+  /* the rider */
+  /** @type {Me | null} signed in (null: a guest) */
+  me: null,
+  /** @type {import('../shared/community-rules.js').Trip[]} trips started and saved (tripsui.js loads them) */
+  trips: [],
 
   /* location */
   /** @type {GpsState} */
@@ -105,6 +127,11 @@ export const S = {
     /** @type {string | null} a taxi line highlighted from the list */
     focusLine: null,
   },
+  review: {
+    /** @type {string | null} the line being checked (null: the list of lines near you) */
+    line: null,
+    /** @type {View} */ returnTo: 'home',
+  },
   ride: {
     /** @type {import('./trip.js').Step[]} */
     steps: [],
@@ -125,4 +152,18 @@ export function rememberPlace(/** @type {Place} */ place) {
 }
 
 /** Every key this app stores on the phone, for "Delete my data". The owner page's key is not touched. */
-export const RIDER_KEYS = ['saved', 'recent', 'pref', 'rec', 'lastRide', 'reports', 'tip', 'errors'];
+export const RIDER_KEYS = [
+  'saved',
+  'recent',
+  'pref',
+  'rec',
+  'lastRide',
+  'reports',
+  'tip',
+  'errors',
+  'trips',
+  'tripTimes',
+  'intro',
+  'seenVersion',
+  'tripsSync',
+];

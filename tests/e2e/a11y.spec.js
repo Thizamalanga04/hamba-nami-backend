@@ -57,7 +57,8 @@ for (const width of [320, 390]) {
 
       await page.keyboard.press('Escape');
       await expect.poll(() => view(page)).toBe('home');
-      await page.locator('#info').click();
+      await page.locator('#menuBtn').click();
+      await page.getByRole('button', { name: 'About & privacy' }).click(); // About is in the menu
       await expect(page.locator('#dialog')).toBeVisible();
       expect(await axe(page), 'about').toEqual([]);
     });

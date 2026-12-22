@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#0b0e12" />
     <meta name="robots" content="noindex" />
-    <title>Hamba nami · Update a route from a permit</title>
+    <title>Hamba nami · Taxi routes (owner)</title>
     <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="vendor/maplibre-gl.css" />
     <link rel="stylesheet" href="base.css" />
@@ -111,6 +111,127 @@
           stroke-linecap="round"
         />
       </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path
+          d="M4.5 12.5l5 5 10-11"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-warn" viewBox="0 0 24 24">
+        <path d="M12 3.5l9.5 16.5h-19z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" />
+        <path d="M12 10v4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+        <circle cx="12" cy="17.3" r="1.3" fill="currentColor" />
+      </symbol>
+      <symbol id="i-cross" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="2.2" />
+        <path d="M8.8 8.8l6.4 6.4M15.2 8.8l-6.4 6.4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24">
+        <path
+          d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 19.5h14"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-key" viewBox="0 0 24 24">
+        <path
+          d="M12 3.5c-3.6 0-6.5 2.9-6.5 6.5v2M18.5 10c0-1.5-.5-2.9-1.4-4M9 10a3 3 0 0 1 6 0v3c0 3-1 5.3-2.6 7.4M12 10v3.5c0 2.4-.9 4.5-2.4 6M5.8 15.5c.4 1.6 1.1 3 2.1 4.2M18.4 13.5c-.1 2.2-.7 4.3-1.7 6"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24">
+        <path
+          d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+        <path
+          d="M8.5 12l2.5 2.5 4.5-5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-vote" viewBox="0 0 24 24">
+        <path
+          d="M7 11l4-7c1.4 0 2.3 1 2 2.4L12.4 10H18a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7zM3 11h4v9H3z"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24">
+        <path
+          d="M4 5h16v11H9l-5 4z"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-star" viewBox="0 0 24 24">
+        <path
+          d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-update" viewBox="0 0 24 24">
+        <path
+          d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4.5H15"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24">
+        <path
+          d="M4.5 6.5h15M9.5 6.5V4h5v2.5M6.5 6.5l1 13.5h9l1-13.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-hide" viewBox="0 0 24 24">
+        <path
+          d="M3 12s3.5-6.5 9-6.5 9 6.5 9 6.5-3.5 6.5-9 6.5S3 12 3 12zM4 4l16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-block" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2" />
+        <path d="M6 18L18 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+      </symbol>
     </svg>
 
     <div id="flagbar"></div>
@@ -142,15 +263,24 @@
           <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-back"></use></svg>
         </a>
         <div>
-          <h1>Update a route from a permit</h1>
-          <p class="fine">For the owner. Riders never see this page.</p>
+          <h1>Taxi routes</h1>
+          <p class="fine">For the owner: permits, rider reviews and feedback. Riders never see this page.</p>
         </div>
       </header>
+      <nav class="jump" aria-label="On this page">
+        <a href="#h-permit">Permit</a>
+        <a href="#h-reviews">Rider reviews</a>
+        <a href="#h-inbox">Feedback</a>
+      </nav>
 
       <section class="card" aria-labelledby="h-key">
-        <h2 id="h-key">
-          <span class="step"><span class="sr-only">Step </span>1</span> Owner key
+        <h2 id="h-key" tabindex="-1">
+          <span class="step"><span class="sr-only">Step </span>1</span> Owner access
         </h2>
+        <p id="accountNote" class="signed-in" hidden>
+          <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-shield"></use></svg
+          ><span id="accountText">Signed in as the owner</span>
+        </p>
         <form id="keyForm" novalidate>
           <label for="key">Owner key</label>
           <div class="row">
@@ -167,10 +297,17 @@
           <label class="chk"><input type="checkbox" id="keyKeep" /> Remember on this phone</label>
         </form>
         <p id="keyMsg" class="msg" role="status"></p>
+        <div id="linkOffer" hidden>
+          <p id="linkText" class="fine"></p>
+          <button id="linkBtn" type="button" class="btn ghost wide">
+            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-key"></use></svg>Use my passkey next time
+          </button>
+        </div>
+        <p id="linkMsg" class="msg" role="status"></p>
       </section>
 
       <section class="card" aria-labelledby="h-permit">
-        <h2 id="h-permit">
+        <h2 id="h-permit" tabindex="-1">
           <span class="step"><span class="sr-only">Step </span>2</span> The permit
         </h2>
         <p class="fine">
@@ -178,11 +315,18 @@
           on this phone and is never sent anywhere. ID numbers, phone numbers and holder names are removed from the
           text.
         </p>
-        <!-- the real file picker is hidden but still reachable with Tab; the label below is what people see and press -->
-        <input id="photo" class="sr-only file-input" type="file" accept="image/*" />
-        <label for="photo" class="btn solid wide file-btn">
-          <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-camera"></use></svg>Photo of the permit
-        </label>
+        <!-- the real file pickers are hidden but still reachable with Tab; the labels are what people see and press.
+             "Take a photo" opens the camera on phones (capture); "Upload a photo" picks one already taken. -->
+        <div class="photo-btns">
+          <input id="photoCamera" class="sr-only file-input" type="file" accept="image/*" capture="environment" />
+          <label for="photoCamera" class="btn solid file-btn">
+            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-camera"></use></svg>Take a photo
+          </label>
+          <input id="photoFile" class="sr-only file-input" type="file" accept="image/*" />
+          <label for="photoFile" class="btn ghost file-btn">
+            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-upload"></use></svg>Upload a photo
+          </label>
+        </div>
         <p id="ocrMsg" class="msg" role="status"></p>
         <progress id="ocrBar" class="ocr-bar" max="1" value="0" aria-label="Reading the photo" hidden></progress>
         <label for="text">The route as written on the permit</label>
@@ -200,6 +344,15 @@
         <h2 id="h-route" tabindex="-1">
           <span class="step"><span class="sr-only">Step </span>3</span> The route
         </h2>
+        <div id="wayNote" class="way-note" hidden>
+          <p>
+            <svg class="ic inline" aria-hidden="true" focusable="false"><use href="#i-vote"></use></svg
+            ><span id="wayText"></span>
+          </p>
+          <button id="wayClose" type="button" class="btn ghost small">
+            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-close"></use></svg>Stop using this way
+          </button>
+        </div>
         <div id="whichField" hidden>
           <label for="which">Which route on the permit</label>
           <select id="which"></select>
@@ -239,7 +392,7 @@
         <ul id="roadOpts" class="opts" aria-label="Road names like the one typed"></ul>
         <p id="infoMsg" class="msg" role="status"></p>
 
-        <label class="chk"
+        <label id="backField" class="chk"
           ><input type="checkbox" id="back" checked /> Also the way back (same roads, in reverse)</label
         >
         <button id="drawBtn" type="button" class="btn solid wide">Draw the route</button>
@@ -260,14 +413,29 @@
         </p>
         <label for="name">Name riders see</label>
         <input id="name" autocomplete="off" />
-        <label for="replaces">It replaces</label>
-        <select id="replaces">
-          <option value="">Nothing: add it as a new route</option>
-        </select>
-        <p class="fine">
-          Riders still see the route marked <span class="est">ESTIMATED</span> until ride recordings confirm it.
-        </p>
-        <button id="pubBtn" type="button" class="btn solid wide">Publish</button>
+        <div id="replacesField">
+          <label for="replaces">It replaces</label>
+          <select id="replaces">
+            <option value="">Nothing: add it as a new route</option>
+          </select>
+        </div>
+        <p id="replacesFixed" class="fine replaces-fixed" hidden></p>
+
+        <div id="permitChecks">
+          <h3 id="h-checks" tabindex="-1">Permit checks</h3>
+          <ul id="checks" class="checks" aria-labelledby="h-checks"></ul>
+          <p id="checksNote" class="fine"></p>
+          <label class="chk tick"
+            ><input type="checkbox" id="seen" /> I have seen the original permit, not only a photo of it</label
+          >
+        </div>
+        <div id="riderChecks" hidden>
+          <label class="chk tick"><input type="checkbox" id="mapChecked" /> I checked this way on the map</label>
+        </div>
+
+        <p id="statusNote" class="fine"></p>
+        <p id="pubWhy" class="fine pub-why"></p>
+        <button id="pubBtn" type="button" class="btn solid wide" aria-describedby="pubWhy">Publish</button>
         <p id="pubMsg" class="msg" role="status"></p>
       </section>
 
@@ -277,6 +445,43 @@
           <li class="live-none">Loading…</li>
         </ul>
         <button id="dl" type="button" class="btn ghost wide" disabled>Download a copy</button>
+      </section>
+
+      <section id="s-reviews" class="card" aria-labelledby="h-reviews">
+        <div class="card-head">
+          <h2 id="h-reviews" tabindex="-1">
+            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-vote"></use></svg>Rider reviews
+          </h2>
+          <button id="reviewsRefresh" type="button" class="btn ghost small icon-only" hidden>
+            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-update"></use></svg
+            ><span class="sr-only">Load the rider reviews again</span>
+          </button>
+        </div>
+        <p class="fine">
+          Taxi lines riders voted on, newest first. Open one to see the votes and the other ways riders rode.
+        </p>
+        <ul id="reviews" class="rv-list" aria-labelledby="h-reviews">
+          <li class="live-none">Shows here once the owner key is checked in step 1.</li>
+        </ul>
+        <p id="reviewsMsg" class="msg" role="status"></p>
+        <div id="review" class="rv-detail" hidden></div>
+        <p id="reviewMsg" class="msg" role="status"></p>
+      </section>
+
+      <section id="s-inbox" class="card" aria-labelledby="h-inbox">
+        <div class="card-head">
+          <h2 id="h-inbox" tabindex="-1">
+            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-chat"></use></svg>Feedback from riders
+          </h2>
+          <button id="inboxRefresh" type="button" class="btn ghost small icon-only" hidden>
+            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-update"></use></svg
+            ><span class="sr-only">Load the feedback again</span>
+          </button>
+        </div>
+        <ul id="inbox" class="inbox" aria-labelledby="h-inbox">
+          <li class="live-none">Shows here once the owner key is checked in step 1.</li>
+        </ul>
+        <p id="inboxMsg" class="msg" role="status"></p>
       </section>
 
       <p class="fine credits">

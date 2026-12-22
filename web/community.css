@@ -1,0 +1,525 @@
+/* Rider app: your trips, checking routes (peer review), route feedback and how sure a line is (js/app/tripsui.js,
+   views/review.js, feedback.js, status.js). Uses the tokens in base.css. */
+
+/* --- trips --- */
+
+/* "Your trips" on home: saved trips and trips you repeat (js/app/tripsui.js) */
+#trips .cap {
+  margin-top: var(--sp-3);
+}
+#trips .chiprow {
+  padding-top: var(--sp-2);
+}
+
+/* the route preview: the Save star comes before Share and Go now. Words stay on one line; Save keeps one width
+   whether it says Save or Saved, so the buttons beside it do not move when it is pressed. */
+#planBtns {
+  grid-template-columns: auto 1fr 1.5fr;
+}
+#planBtns .btn {
+  white-space: nowrap;
+}
+#saveTrip {
+  min-width: 6.4em;
+  padding: 0 var(--sp-3);
+}
+@media (max-width: 380px) {
+  #planBtns .btn {
+    padding: 0 var(--sp-3);
+  }
+}
+#saveTrip[aria-pressed='true'] .ic {
+  color: var(--gold);
+}
+
+/* the list of your trips: a sheet from the bottom on phones, a card in the middle on wide screens (like #dialog).
+   The dialog has no padding of its own: a tap on the dialog element itself is then always a tap on the backdrop. */
+#tripsDlg {
+  width: 100%;
+  max-width: 520px;
+  max-height: 86vh;
+  margin: auto auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-2);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#tripsDlg[open] {
+  animation: rise var(--t-med) var(--ease);
+}
+#tripsDlg::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+@media (min-width: 700px) {
+  #tripsDlg {
+    margin: auto;
+    border-radius: var(--r-xl);
+  }
+}
+.td {
+  padding: var(--sp-3) 18px calc(18px + var(--safe-b));
+}
+.td-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.td-head h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-xl);
+}
+.td-head h2 .ic {
+  color: var(--gold);
+}
+.td-head .icon-btn {
+  width: var(--tap);
+  height: var(--tap);
+  color: var(--mute);
+}
+.td-backup p {
+  margin: var(--sp-1) 0 0;
+}
+.td-backup .btn {
+  width: 100%;
+  margin-top: var(--sp-2);
+}
+.td-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.td-row {
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.td-what {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.td-what .lic {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-sm);
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  color: var(--gold);
+  background: var(--card-2);
+}
+.td-what .lt {
+  flex: 1;
+  min-width: 0;
+}
+.td-what b,
+.td-what small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.td-what b {
+  font-size: 15.5px;
+  font-weight: 650;
+}
+.td-what small {
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  color: var(--mute);
+}
+/* Plan, Rename, Delete: three full-size buttons side by side, even on a 320 px phone */
+.td-btns {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1fr;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+.td-btns .btn {
+  min-height: var(--tap);
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-md);
+}
+.td-form label {
+  display: block;
+  margin-bottom: var(--sp-2);
+  font-weight: 700;
+}
+.td-form input {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--card-2);
+  font-size: 16px; /* 16 px or more: phones do not zoom in when typing */
+}
+.td-ask {
+  margin: 0;
+  line-height: 1.45;
+}
+.td-empty {
+  padding: var(--sp-2) 0;
+  color: var(--mute);
+  line-height: 1.45;
+}
+.td-empty p {
+  margin: var(--sp-2) 0 0;
+}
+.td-empty b {
+  color: var(--ink);
+}
+
+/* --- review --- */
+
+/* Check routes (js/app/views/review.js): riders vote on the real taxi routes. A screen of its own in the panel. */
+#review {
+  display: none;
+}
+body[data-view='review'] #review {
+  display: block;
+}
+/* one height while a line loads and once it shows: the map frames the line above the panel only once */
+body[data-view='review'] #sheet {
+  height: 56vh;
+  height: 56dvh;
+}
+.rv-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0 calc(-1 * var(--pad));
+  padding: var(--sp-2) var(--pad) 0 calc(var(--pad) - 6px);
+  background: var(--card);
+}
+.rv-head .icon-btn {
+  width: var(--tap);
+  height: var(--tap);
+}
+.rv-head h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 750;
+  outline: none;
+}
+.rv-intro {
+  margin: var(--sp-1) 0 0;
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--mute);
+}
+.rv-row .tagx,
+.rv-line .tagx {
+  align-self: center;
+}
+.rv-count .ic {
+  display: inline-block;
+  margin-right: 5px;
+  vertical-align: -2px;
+  color: var(--gold);
+}
+#review .link,
+#also .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+
+/* one line being checked: its name and roads in full, what riders decided, then the choices */
+.rv-line {
+  border-bottom: 0;
+}
+.rv-line b,
+.rv-line small {
+  white-space: normal;
+}
+.rv-decided {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+.rv-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+.rv-choices[aria-busy='true'] {
+  opacity: 0.6;
+}
+.rv-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: 60px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card-2);
+  text-align: left;
+}
+.rv-choice[aria-pressed='true'] {
+  border-color: var(--route);
+  box-shadow: inset 0 0 0 1px var(--route);
+}
+.rv-what {
+  flex: 1;
+  min-width: 0;
+}
+.rv-what b {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+}
+.rv-what small {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  color: var(--mute);
+}
+/* the mark before each choice: a tick, a cross, or the way's number as drawn on the map */
+.rv-mark {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  font-weight: 800;
+}
+.rv-mark.yes {
+  background: var(--route);
+  color: var(--on-route);
+}
+.rv-mark.no {
+  background: var(--red);
+  color: #fff;
+}
+.rv-mark.way {
+  background: #fff;
+  color: #000;
+}
+.rv-why {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--mute);
+}
+.rv-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.rv-reasons .cc {
+  height: auto;
+  min-height: var(--tap);
+  max-width: 100%;
+  border: 1.5px solid transparent;
+  white-space: normal;
+  text-align: left;
+}
+.rv-reasons .cc[aria-pressed='true'] {
+  border-color: var(--route);
+}
+.rv-rode,
+.fb-spot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--tap);
+  margin-top: var(--sp-2);
+  font-size: 15px;
+  font-weight: 600;
+}
+.rv-rode input,
+.fb-spot input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--route);
+}
+.rv-mine {
+  margin: var(--sp-1) 0 0;
+  font-size: 14.5px;
+}
+.rv-guest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  margin: var(--sp-3) 0 0;
+  padding: var(--sp-3);
+  border-radius: var(--r-lg);
+  background: var(--card-2);
+  font-size: 14.5px;
+  line-height: 1.4;
+}
+.rv-guest > .ic {
+  font-size: 20px;
+  color: var(--gold);
+}
+.rv-guest span {
+  flex: 1 1 180px;
+}
+.rv-guest .btn {
+  flex: 1 1 100%;
+  min-height: var(--tap);
+}
+.rv-error,
+.fb-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0 0;
+  color: #ff8a84;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.rv-error .ic,
+.fb-error .ic {
+  flex: none;
+  font-size: 19px;
+}
+.fb-spot small {
+  display: block;
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--mute);
+}
+.fb-error[hidden] {
+  display: none;
+}
+
+/* the end of a ride: "Did the taxi go this way?" (js/app/views/ride.js) */
+#dlg-body .ask {
+  margin-top: 0;
+  font-size: 18px;
+  font-weight: 750;
+  color: var(--ink);
+}
+#dlg-body .ask-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  color: var(--ink);
+  font-weight: 650;
+}
+.ask-line > .ic {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 7px;
+  border-radius: var(--r-sm);
+  background: var(--flag-green);
+  color: #fff;
+}
+.ask-line small {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+}
+
+/* Route feedback (js/app/feedback.js): what it is about, a few words, the map spot if the rider ticks it */
+.fb-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.fb-kinds legend {
+  margin-bottom: var(--sp-2);
+  padding: 0;
+  font-weight: 700;
+}
+.fb-kind {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--tap);
+  padding: 0 var(--sp-3) 0 var(--sp-2);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--card-2);
+  font-size: 14.5px;
+  font-weight: 650;
+}
+.fb-kind:has(input:checked) {
+  border-color: var(--gold);
+}
+/* the radio inside is small: the whole chip shows the keyboard focus, like every other control (base.css) */
+.fb-kind:has(input:focus-visible) {
+  outline: 3px solid var(--route);
+  outline-offset: 2px;
+}
+.fb-kind input {
+  margin: 0;
+  accent-color: var(--gold);
+}
+.fb-kind .ic {
+  font-size: 19px;
+  color: var(--gold);
+}
+#dlg-body .fb-about {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0 0;
+}
+.fb-about .ic {
+  flex: none;
+  font-size: 19px;
+  color: var(--route);
+}
+.fb-label {
+  display: block;
+  margin: var(--sp-3) 0 var(--sp-2);
+  font-weight: 700;
+}
+#fb-text {
+  width: 100%;
+  min-height: 84px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--card-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px; /* 16 px or more: phones do not zoom in when typing */
+  resize: vertical;
+}
+#dlg-body .fb-hint {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin: var(--sp-1) 0 0;
+}
+#fb-count {
+  flex: none;
+}
+
+/* About: what the four labels mean (about.js) */
+.sure-key {
+  list-style: none;
+  margin: 0 0 var(--sp-2);
+  padding: 0;
+  display: grid;
+  gap: var(--sp-2);
+}
+.sure-key .sure {
+  margin-right: var(--sp-1);
+}

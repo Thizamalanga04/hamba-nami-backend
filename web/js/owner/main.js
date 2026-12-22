@@ -1,23 +1,28 @@
-/* Hamba nami owner page: a taxi permit -> the roads it lists -> a route on the real roads -> published for riders.
-   This file starts the page and runs steps 1 (the owner key) and 2 (the permit text). The other parts:
+/* Hamba nami owner page. Two ways to make taxi routes more certain for riders:
+     - a taxi permit -> the roads it lists -> a route on the real roads -> checked and published (FROM A TAXI PERMIT);
+     - a way riders suggested and voted for -> drawn along the real roads -> checked and published (CONFIRMED BY RIDERS).
+   This file starts the page and runs step 2 (the permit photo and text). The other parts:
+     access.js    step 1: the owner's passkey or the owner key
      editor.js    step 3: the road list, the start and end, drawing the route
-     publish.js   step 4 and the list of published routes
-     ownermap.js  the map            tapmode.js  choosing a place by tapping the map
+     publish.js   step 4 and the list of published routes   evidence.js  step 4's permit checks and the owner's tick
+     reviews.js   Rider reviews          inbox.js  Feedback from riders
+     ownermap.js  the map                tapmode.js  choosing a place by tapping the map
      ocr.js       reading the permit photo on this phone
-     api.js       the server         data.js     the map data files
+     api.js       the server             data.js   the map data files
    It also tells the owner when a new version of this page is ready (the offline helper, sw.js, keeps the page on
    the phone and only switches to a new version when asked). */
 import { openDialog } from '../shared/dialog.js';
 import { $ } from '../shared/dom.js';
 import { installErrorHandlers, logError } from '../shared/errors.js';
-import { FetchError, fetchJSON } from '../shared/fetch.js';
+import { fetchJSON } from '../shared/fetch.js';
 import { html } from '../shared/html.js';
 import { registerServiceWorker } from '../shared/sw-client.js';
 import { parse, redact } from '../permit.js';
-import { checkKey, explainError, hasOwnerKey, loadSavedKey, setOwnerKey } from './api.js';
+import { onAccess, startAccess } from './access.js';
 import { loadNetwork, loadRoadMap } from './data.js';
 import { getDraft, openPermit, startEditor } from './editor.js';
 import { clearMessage, isBusy, setBusy, showMessage } from './feedback.js';
+import { inboxSpot, loadInbox, startInbox } from './inbox.js';
 import { ReaderNotReady, canReadPhotos, readPermitPhoto } from './ocr.js';
 import { drawMap, fitTo, startMap } from './ownermap.js';
 import {
@@ -29,6 +34,7 @@ import {
   whenNotPublishing,
   withdrawPublishing,
 } from './publish.js';
+import { loadReviews, reviewView, startReviews } from './reviews.js';
 import { handleMapTap } from './tapmode.js';
 
 /** @typedef {import('./data.js').Line} Line */
@@ -43,6 +49,8 @@ let haveEstimated = 'no';
 
 /** A form field by id (the type note lets the type checker know it has a .value). */
 const field = (/** @type {string} */ id) => /** @type {HTMLInputElement} */ ($(id));
+/** The two ways to give the permit photo: the camera, or a photo already taken. */
+const PHOTO_INPUTS = ['photoCamera', 'photoFile'];
 
 function start() {
   installErrorHandlers({ version: () => appVersion, context: () => 'owner' });
@@ -52,7 +60,6 @@ function start() {
     document.documentElement.classList.add('no-map');
     $('mapNote').hidden = false;
   }
-  startKeyStep();
   startPermitStep();
   startEditor({
     onChange: redrawMap,
@@ -62,6 +69,14 @@ function start() {
     onEndNamed: endNamed,
   });
   startPublishing({ onChange: redrawMap, fit: fitTo });
+  startReviews({ onChange: redrawMap, fit: fitTo });
+  startInbox({ onChange: redrawMap, fit: fitTo });
+  // rider reviews and feedback are the owner's only: they load once the page can act as the owner
+  onAccess(() => {
+    loadReviews();
+    loadInbox();
+  });
+  startAccess();
   askForEstimated();
   window.addEventListener('online', askForEstimated);
   // the road map is the biggest download: start it now, so "Find the roads" is quick. A failure is reported there.
@@ -150,69 +165,39 @@ function redrawMap() {
     from: draft.from,
     to: draft.to,
     points: /** @type {RouteItem[]} */ (draft.items.filter(item => item.kind === 'point')),
+    review: reviewView(),
+    spot: inboxSpot(),
   });
-}
-
-/* ---------- step 1: the owner key ---------- */
-
-function startKeyStep() {
-  const { key, remembered } = loadSavedKey();
-  const input = field('key');
-  const keep = field('keyKeep');
-  input.value = key;
-  keep.checked = remembered;
-  const remember = () => setOwnerKey(input.value, keep.checked);
-  input.addEventListener('input', remember);
-  keep.addEventListener('change', remember);
-  $('keyForm').addEventListener('submit', event => {
-    event.preventDefault();
-    checkOwnerKey();
-  });
-}
-
-async function checkOwnerKey() {
-  const button = $('keyBtn');
-  const message = $('keyMsg');
-  if (isBusy(button)) return;
-  if (!hasOwnerKey()) {
-    showMessage(message, 'Type the owner key first.', 'bad');
-    return;
-  }
-  setBusy(button, true);
-  showMessage(message, 'Checking…');
-  try {
-    await checkKey();
-    showMessage(message, 'Key OK. You can publish.', 'good');
-  } catch (error) {
-    showMessage(message, explainError(error), 'bad');
-    if (!(error instanceof FetchError)) throw error; // a bug, not the network: let the error log keep it
-  } finally {
-    setBusy(button, false);
-  }
 }
 
 /* ---------- step 2: the permit ---------- */
 
 function startPermitStep() {
-  const photo = field('photo');
-  photo.addEventListener('change', () => {
-    const file = photo.files?.[0];
-    photo.value = ''; // so choosing the same photo again still counts as a change
-    if (file) readPhoto(file);
-  });
+  for (const id of PHOTO_INPUTS) {
+    const photo = field(id);
+    photo.addEventListener('change', () => {
+      const file = photo.files?.[0];
+      photo.value = ''; // so choosing the same photo again still counts as a change
+      if (file) readPhoto(file);
+    });
+  }
   $('readBtn').addEventListener('click', findRoads);
 }
+
+/** @param {boolean} disabled */
+const setPhotoInputs = disabled => {
+  for (const id of PHOTO_INPUTS) field(id).disabled = disabled;
+};
 
 /** @param {File} file */
 async function readPhoto(file) {
   const message = $('ocrMsg');
-  const photo = field('photo');
   const bar = /** @type {HTMLProgressElement} */ ($('ocrBar'));
   if (!canReadPhotos()) {
     showMessage(message, 'This phone cannot read photos here. Type the route instead.', 'bad');
     return;
   }
-  photo.disabled = true; // one photo at a time: reading takes all the phone's attention
+  setPhotoInputs(true); // one photo at a time: reading takes all the phone's attention
   showMessage(message, 'Getting the photo reader ready (about 7 MB the first time)…');
   bar.value = 0;
   bar.hidden = false;
@@ -253,7 +238,7 @@ async function readPhoto(file) {
       'bad',
     );
   } finally {
-    photo.disabled = false;
+    setPhotoInputs(false);
     bar.hidden = true;
   }
 }

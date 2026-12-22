@@ -5,6 +5,7 @@
 /** @typedef {import('../planner.js').Option} Option */
 /** @typedef {import('../planner.js').Leg} Leg */
 /** @typedef {import('../geo.js').LngLat} LngLat */
+/** @typedef {import('./status.js').Sureness} Sureness */
 
 /**
  * @typedef {object} Step one instruction in Go mode
@@ -16,7 +17,7 @@
  * @property {LngLat[]} geom the path of the step
  * @property {string} [off] where to get off (ride steps)
  * @property {string} [line] taxi line id (ride steps)
- * @property {boolean} [estimated] the taxi line is an estimate (ride steps)
+ * @property {Sureness} [status] how sure we are of the taxi line (ride steps; Go mode shows it on a badge)
  * @property {boolean} [warned] "Get off soon" was shown (set in Go mode)
  */
 
@@ -133,10 +134,11 @@ export function bubbleLabels(opts, rankName) {
  * @param {object} lookups
  * @param {(id: string | null | undefined) => string} lookups.rankName name of a real rank (hub) by stop id, or ''
  * @param {(p: LngLat) => string} lookups.landmark a named place near the point, or ''
- * @param {(lineId: string | undefined) => boolean} lookups.isEstimated
+ * @param {(leg: Leg) => Sureness} lookups.statusOf how sure we are of a taxi step (planning.js stepStatus: the least
+ *   sure line a rider could get into there)
  * @returns {Step[]}
  */
-export function buildSteps(o, destination, { rankName, landmark, isEstimated }) {
+export function buildSteps(o, destination, { rankName, landmark, statusOf }) {
   /** @type {Step[]} */
   const out = [];
   const legs = o.legs;
@@ -189,7 +191,7 @@ export function buildSteps(o, destination, { rankName, landmark, isEstimated }) 
       geom,
       kind: 'ride',
       line: leg.line,
-      estimated: isEstimated(leg.line),
+      status: statusOf(leg),
     });
     if (next && next.t === 'ride') {
       out.push({

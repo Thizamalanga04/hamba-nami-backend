@@ -6,10 +6,11 @@ import { toast } from '../shared/toast.js';
 import { centreOn } from './camera.js';
 import { inArea } from './gps.js';
 import { back, go, replace } from './nav.js';
-import { isEstimated, origin, plan } from './planning.js';
+import { origin, plan, routeStatus } from './planning.js';
+import { spokenStatus } from './status.js';
 import { flushRender, invalidate } from './render.js';
 import { rememberPlace, S, storage } from './state.js';
-import { rides, summary } from './trip.js';
+import { summary } from './trip.js';
 
 /** @typedef {import('./state.js').Place} Place */
 /** @typedef {import('./state.js').Purpose} Purpose */
@@ -125,8 +126,8 @@ export function selectOption(/** @type {number} */ i) {
   if (i < 0 || i >= S.opts.length || i === S.sel) return;
   S.sel = i;
   const o = S.opts[i];
-  const estimated = rides(o).some(leg => isEstimated(leg.line));
-  say(`Route ${i + 1} of ${S.opts.length}: ${summary(o)}${estimated ? '. Estimated route.' : ''}`);
+  const sure = routeStatus(o);
+  say(`Route ${i + 1} of ${S.opts.length}: ${summary(o)}${sure ? `. ${spokenStatus(sure)}.` : ''}`);
   invalidate();
 }
 

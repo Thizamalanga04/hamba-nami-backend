@@ -10,10 +10,29 @@
   "background_color": "#0b0e12",
   "theme_color": "#0b0e12",
   "lang": "en-ZA",
+  "dir": "ltr",
   "categories": ["navigation", "travel"],
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icons/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Where to?",
+      "short_name": "Where to?",
+      "description": "Search where you want to go",
+      "url": "./?go=search",
+      "icons": [{ "src": "icons/shortcut-search-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" }]
+    },
+    {
+      "name": "Check routes",
+      "short_name": "Check routes",
+      "description": "Say whether taxis really go the way a line shows",
+      "url": "./?go=review",
+      "icons": [{ "src": "icons/shortcut-review-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" }]
+    }
   ]
 }

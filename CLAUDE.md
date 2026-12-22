@@ -6,7 +6,7 @@ Owner: solo, beginner developer on a MacBook, under 10 hrs/week, budget under R5
 
 ## Layout
 - `web/` THE APP: static files, no server (live on Cloudflare at https://hamba-nami-backend.fragrant-frog-1e5f.workers.dev, auto-deployed on every push to main; see `DEPLOY.md`, `wrangler.jsonc`). MapLibre GL 5 (vendored) over our own vector tiles `web/tiles/`; `js/planner.js` (trip planner on the phone), `js/walk.js` (walks follow real streets and footpaths; loads only the `data/walk/` squares around a trip, straight lines if they cannot load), `js/search.js` (place search), `js/mapstyle.js` (dark style; any MapLibre style via `web/config.js` MAP_STYLE_URL), `js/app/` (rider app as ES modules: `main.js` starts it, one file per screen in `views/`, `trip.js` = every word the rider sees), `js/shared/` (safe `html` templates, dialog, storage, helpers for both pages), `sw.js` (offline; file list stamped by `npm run stamp`), `_headers`. `owner.html` + `js/owner/` + `js/permit.js`: owner-only page, permit photo read on the phone (vendored Tesseract in `vendor/tesseract/`) -> roads in order -> route on `data/roads.json` -> published.
-- `worker/index.js` Cloudflare Worker: serves `web/` and only answers `/api/` (published permit routes in one Durable Object; owner key = `OWNER_KEY` secret set in the Cloudflare dashboard, see `DEPLOY.md`). `worker/lines.js` = what may be stored (route shape and road names only). The rider app merges `/api/lines` over `data/network.json` (`P.withPublished`).
+- `worker/index.js` Cloudflare Worker: serves `web/` and only answers `/api/`: published permit routes, rider accounts (passkeys: nickname + public key, no e-mail/phone/password), peer review (votes, rider-suggested ways, feedback) and trip backups, all in one Durable Object (`RouteStore`, instance 'lines'). Owner = `OWNER_KEY` secret set in the Cloudflare dashboard (see `DEPLOY.md`) or the owner's own account once linked. `worker/lines.js` = what a published route may hold; `web/js/shared/community-rules.js` = the community rules both sides use (names, tracks, trips, vote weights, when riders have decided). The rider app merges `/api/lines` (lines + reviews) over `data/network.json` (`P.withPublished`).
 - `scripts/build_map.py` downloads Overture Maps data (OSM-based, ODbL: keep the credit) for the Durban south box and writes `web/data/network.json` (ESTIMATED taxi lines: weighted shortest road paths, main roads preferred, one-ways obeyed, no stops on freeways), `web/data/places.json` (search), `web/data/walk/` (walkable streets and footpaths, no freeways, in ~2 km squares, each stamped with its build by `scripts/stamp_walk.py` so a phone mid-update never joins squares from two builds), `web/data/roads.json` (drivable roads with names and one-ways, for the owner page) and `web/tiles/` (needs tippecanoe). `--no-tiles` skips tiles.
 - `hamba_nami/` FastAPI + SQLite backend (permit parsing, region packs, API). Not used by the web app today.
 - `data/regions/*.json` region packs for the backend. `durban-south-demo.json` is PLACEHOLDER data.
@@ -21,7 +21,9 @@ Owner: solo, beginner developer on a MacBook, under 10 hrs/week, budget under R5
 - Routes, not time: never show travel times, minutes, arrival/leave times or "fastest" anywhere in the app (owner decision, v0.10). The planner may use time internally to pick sensible routes.
 - Icons before words. No fares or probabilities shown. One small ad banner, ~3 s, only while riding.
 - Never store permit holder names or ID numbers. Location data anonymous and consent-based (ride recording asks first, trims start/end 200 m, nothing leaves the phone unless the rider sends it). Never commit `web/config.js` or keys.
-- Taxi lines are ESTIMATED until riders confirm them: always say so in the app.
+- Every taxi line says how sure we are, always: ESTIMATED (from road maps) until riders confirm it by peer review (CONFIRMED BY RIDERS) or the owner publishes it from a checked taxi permit (FROM A TAXI PERMIT). When riders say a line is wrong it shows CHECK ("riders say this may be wrong"). Owner decision v0.15: permit routes count as verified.
+- Accounts are optional (guests can do everything except vote and back up trips). Sign-in is a passkey (fingerprint/screen lock): never ask for e-mail, phone numbers, real names or passwords. Everything a rider sent is deleted with "Delete my account".
+- Permit routes are published by the owner only (owner page). Taxi associations may get the same right later for their own area (`mayPublish`, role 'association'): not switched on.
 
 ## How to ship EVERY change (automatic, no zips)
 1. Make the edit in this repo.
@@ -46,8 +48,7 @@ The owner's Mac has no Node (checked 2026-12-22), so `release.sh`, `npm run stam
 For anything riders, taxi owners, advertisers or testers will see (screens, wording, pages, documents): once it works, run the `fresh-eyes` agent, giving it the goal and the pass list but not your own opinion of the work. Fix the "must fix" items, then run it once more. Two rounds at most. Finish by saying what is still weak or unchecked.
 
 ## Next up
-- Collect testers' ride recordings (GPX) and use them to confirm or redraw lines; mark confirmed lines `status: confirmed`.
-- Permit routes: the owner page publishes them (v0.13). Next: try it with real permit photos; add more route numbers (Overture has few `ref`s, e.g. no M-routes).
+- Peer review is live (v0.15): watch the owner page's "Rider reviews" and "Feedback from riders"; publish ways riders agree on ("Use this way"). Tune the thresholds in `community-rules.js` (REVIEW) once there are real votes.
+- Permit routes: try the checklist with real permit photos; add more route numbers (Overture has few `ref`s, e.g. no M-routes). Later: association accounts for their own areas.
 - Real rank positions (OSM/Overture ranks are labelled "unverified" until confirmed).
-- A tiny endpoint (e.g. Cloudflare Worker + D1, free tier) to receive rides and reports instead of WhatsApp files.
 - Later: taxi-owner business section, POPIA check, isiZulu, read ad terms before onboarding advertisers.

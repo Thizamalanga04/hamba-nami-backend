@@ -1,3 +1,6 @@
+## v0.15.0 - 2026-12-22
+- Accounts with passkeys (no e-mail, phone or password), yellow intro, menu and profile; your trips remembered; riders check and vote on taxi routes (CONFIRMED BY RIDERS / CHECK); owner page: take or upload a permit photo, permit checklist (FROM A TAXI PERMIT), rider reviews and feedback; updates reach phones sooner, Check for updates, What's new and Install on every phone
+
 ## v0.14.4 - 2026-12-22
 - Deploy gate found from web/ too: Cloudflare's build starts there, which held v0.14.0-v0.14.3 back
 

@@ -128,7 +128,7 @@ body[data-view='pick'] #crosshair {
   }
 }
 body[data-view='search'] #fabs,
-body:not([data-view='home']) #info {
+body:not([data-view='home']) #menuBtn {
   display: none;
 }
 body[data-view='preview'] #fabs {
@@ -440,7 +440,6 @@ body[data-view='ride'] #instr {
   overflow-wrap: break-word;
 }
 #instr-est {
-  display: inline-block;
   margin-top: 6px;
 }
 #instr-dots {
@@ -597,6 +596,9 @@ body[data-view='ride'] #nav {
 .sg .card-title {
   font-size: 18px;
 }
+.sg-sure {
+  margin: var(--sp-1) 0 0;
+}
 .sgi {
   flex: none;
   width: 44px;
@@ -731,8 +733,13 @@ body[data-view='ride'] #nav {
   font-size: var(--fs-sm);
   color: var(--mute);
 }
-.li .tagx {
+/* How sure we are of a taxi line (js/app/status.js), in the colours of base.css: ESTIMATED gold, CONFIRMED green,
+   FROM A TAXI PERMIT white with flag blue, CHECK a red outline (a warning, not a fact). The tag ends a row in a list,
+   the badge sits under a route (route preview, Go mode). */
+.tagx {
   flex: none;
+  display: inline-flex;
+  align-items: center;
   padding: 2px 5px;
   border-radius: 5px;
   background: var(--gold);
@@ -740,6 +747,60 @@ body[data-view='ride'] #nav {
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.06em;
+}
+.tagx .ic {
+  font-size: 14px;
+}
+.tagx.ok {
+  padding: 2px 3px;
+  background: var(--route);
+  color: var(--on-route);
+}
+.sure {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  vertical-align: middle;
+}
+.sure .ic {
+  font-size: 13px;
+}
+.sure.ok {
+  background: var(--route);
+  color: var(--on-route);
+}
+.tagx.permit,
+.sure.permit {
+  background: #fff;
+  color: var(--flag-blue);
+}
+.tagx.check,
+.sure.check {
+  background: none;
+  color: #ff8a84;
+  box-shadow: inset 0 0 0 1.5px var(--red);
+}
+.sure.check {
+  letter-spacing: 0.02em;
+}
+/* on the green Go-mode card: green and red need a white ground to be read */
+#instr .sure.ok {
+  background: #fff;
+  color: var(--flag-green);
+}
+#instr .sure.check {
+  background: #fff;
+  color: var(--red-strong);
+  box-shadow: inset 0 0 0 2px var(--red);
+}
+#instr.soon .sure.est {
+  box-shadow: 0 0 0 1.5px #000;
 }
 /* grey rows while the taxi lines load */
 .skel {

@@ -338,3 +338,100 @@ test('names in published lines stay plain text (the app escapes them when it sho
   );
   assert.strictEqual(line.status, 'permit');
 });
+
+test('published lines keep where they come from: a permit (checked or not) or a way riders confirmed', () => {
+  const merged = withPublished(net, [
+    publishedLike({ id: 'p-old', status: undefined, replaces: [] }),
+    publishedLike({ id: 'p-verified', status: 'verified', permit: { listed: ['A'], validUntil: '2027-03' } }),
+    publishedLike({ id: 'p-riders', status: 'confirmed', source: 'riders', permit: undefined, replaces: [] }),
+    publishedLike({ id: 'p-claims', status: 'confirmed', replaces: [] }),
+    publishedLike({ id: 'p-odd', status: 'perfect', permit: { listed: [], validUntil: 'next year' }, replaces: [] }),
+  ]);
+  const byId = Object.fromEntries(merged.lines.map(l => [l.id, l]));
+  assert.strictEqual(byId['p-old'].status, 'permit');
+  assert.strictEqual(byId['p-verified'].status, 'verified');
+  assert.deepStrictEqual(byId['p-verified'].permit, { listed: ['A'], published: '', validUntil: '2027-03' });
+  assert.strictEqual(byId['p-riders'].status, 'confirmed');
+  assert.strictEqual(byId['p-riders'].source, 'riders');
+  assert.strictEqual(byId['p-riders'].permit, undefined, 'a way riders suggested has no permit');
+  assert.strictEqual(byId['p-claims'].status, 'permit', '"confirmed" without riders as its source is not believed');
+  assert.strictEqual(byId['p-odd'].status, 'permit');
+  assert.strictEqual(byId['p-odd'].permit.validUntil, '', 'an unreadable date is dropped');
+
+  const ride = plan(prepare(merged), stop('montclair'), stop('cbd'), 'change')
+    .flatMap(rides)
+    .find(l => l.lines.includes('p-verified'));
+  assert.ok(ride && ride.permit, 'a ride on a checked permit route says it follows a permit');
+});
+
+test('what riders decided is attached to each line, checked; anything odd is left out', () => {
+  const merged = withPublished(net, [publishedLike()], {
+    'woodlands-cbd': { s: 'disputed', y: 1, n: 4, top: 'abc', extra: true },
+    'cbd-woodlands': { s: 'confirmed', y: 5, n: 0 },
+    'montclair-chatsworth': { s: 'open', y: -2, n: 1.5 },
+    'woodlands-chatsworth': { s: 'certain', y: 9, n: 0 },
+    'chatsworth-woodlands': 'confirmed',
+    'permit-test': { s: 'open', y: 1, n: 0 },
+    'montclair-cbd': { s: 'confirmed', y: 3, n: 0 }, // replaced by the published line: nothing to attach it to
+    'no-such-line': { s: 'confirmed', y: 3, n: 0 },
+  });
+  const byId = Object.fromEntries(merged.lines.map(l => [l.id, l]));
+  assert.deepStrictEqual(byId['woodlands-cbd'].review, { s: 'disputed', y: 1, n: 4 });
+  assert.deepStrictEqual(byId['cbd-woodlands'].review, { s: 'confirmed', y: 5, n: 0 });
+  assert.deepStrictEqual(byId['montclair-chatsworth'].review, { s: 'open', y: 0, n: 0 }, 'counts must be people');
+  assert.strictEqual(byId['woodlands-chatsworth'].review, undefined);
+  assert.strictEqual(byId['chatsworth-woodlands'].review, undefined);
+  assert.deepStrictEqual(byId['permit-test'].review, { s: 'open', y: 1, n: 0 });
+  assert.strictEqual(byId['woodlands-cbd'].status, 'estimated', 'votes do not change where a line comes from');
+  assert.ok(!merged.lines.some(l => l.id === 'no-such-line'));
+  assert.ok(!('review' in net.lines.find(l => l.id === 'woodlands-cbd')), 'the network passed in is not changed');
+
+  for (const notReviews of [undefined, null, 'oops', 42, [], { __proto__: { 'woodlands-cbd': { s: 'open' } } }]) {
+    const lines = withPublished(net, [], notReviews).lines;
+    assert.ok(
+      lines.every(l => !l.review),
+      String(notReviews),
+    );
+  }
+});
+
+/** Riders dispute every line that does the one-taxi way of this trip. */
+function disputeDirect(from, to) {
+  const ids = plan(G, from, to, 'change')
+    .filter(o => o.changes === 0 && !o.walkOnly)
+    .flatMap(rides)
+    .flatMap(l => l.lines);
+  return prepare(withPublished(net, [], Object.fromEntries(ids.map(id => [id, { s: 'disputed', y: 0, n: 4 }]))));
+}
+
+test('a line riders dispute ranks after every other way, and is still offered', () => {
+  const from = pt(-29.9255, 30.935); // Yellowwood Park
+  const to = pt(-29.9095, 30.9725); // Montclair
+  const before = plan(G, from, to, 'change');
+  assert.strictEqual(before[0].changes, 0, 'one taxi is normally the best way');
+  assert.ok(before.length >= 2);
+  const disputed = disputeDirect(from, to);
+  for (const pref of ['change', 'walk', 'short']) {
+    const after = plan(disputed, from, to, pref);
+    const flags = after.map(o => rides(o).some(l => l.disputed));
+    assert.strictEqual(flags[0], false, `${pref}: another way comes first`);
+    assert.ok(flags.includes(true), `${pref}: the disputed way is still on the list`);
+    assert.deepStrictEqual(flags, [...flags].sort(), `${pref}: disputed ways come last`);
+  }
+});
+
+test('when riders dispute the one-taxi way, ways that change taxi are offered instead of dropped', () => {
+  const from = pt(-29.9235, 30.9575); // Woodlands
+  const to = pt(-29.9105, 30.8935); // Chatsworth
+  const before = plan(G, from, to, 'change');
+  assert.ok(before.length && before.every(o => o.changes === 0), 'normally a change is pointless here');
+  const after = plan(disputeDirect(from, to), from, to, 'change');
+  assert.ok(
+    after.some(o => o.changes === 1),
+    'a way with a change is offered',
+  );
+  assert.ok(
+    after.some(o => o.changes === 0 && rides(o).every(l => l.disputed)),
+    'the one-taxi way stays, flagged',
+  );
+});

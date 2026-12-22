@@ -10,6 +10,7 @@
       content="Hamba nami: find the minibus taxi routes near you in Durban south (Montclair, Woodlands, Yellowwood Park, Woodhaven) and where to stand, change and get off."
     />
     <title>Hamba nami</title>
+    <script src="js/boot.js"></script>
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
     <link rel="icon" href="icons/favicon-32.png" sizes="32x32" />
@@ -19,6 +20,8 @@
     <link rel="stylesheet" href="vendor/maplibre-gl.css" />
     <link rel="stylesheet" href="base.css" />
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="account.css" />
+    <link rel="stylesheet" href="community.css" />
     <script defer src="config.js"></script>
     <script defer src="vendor/maplibre-gl.js"></script>
     <script type="module" src="js/app/main.js"></script>
@@ -38,6 +41,21 @@
     <link rel="modulepreload" href="js/shared/storage.js" />
     <link rel="modulepreload" href="js/shared/sw-client.js" />
     <link rel="modulepreload" href="js/shared/toast.js" />
+    <link rel="modulepreload" href="js/shared/api.js" />
+    <link rel="modulepreload" href="js/shared/community-rules.js" />
+    <link rel="modulepreload" href="js/shared/install.js" />
+    <link rel="modulepreload" href="js/app/account.js" />
+    <link rel="modulepreload" href="js/app/intro.js" />
+    <link rel="modulepreload" href="js/app/menu.js" />
+    <link rel="modulepreload" href="js/app/passkey.js" />
+    <link rel="modulepreload" href="js/app/profile.js" />
+    <link rel="modulepreload" href="js/app/trips.js" />
+    <link rel="modulepreload" href="js/app/tripsui.js" />
+    <link rel="modulepreload" href="js/app/tripsync.js" />
+    <link rel="modulepreload" href="js/app/status.js" />
+    <link rel="modulepreload" href="js/app/feedback.js" />
+    <link rel="modulepreload" href="js/app/updates.js" />
+    <link rel="modulepreload" href="js/app/views/review.js" />
     <link rel="modulepreload" href="js/app/about.js" />
     <link rel="modulepreload" href="js/app/actions.js" />
     <link rel="modulepreload" href="js/app/camera.js" />
@@ -58,6 +76,11 @@
     <link rel="modulepreload" href="js/app/views/search.js" />
   </head>
   <body data-view="home">
+    <!-- the first-run intro (js/app/intro.js): shown when js/boot.js marks the page (html.intro) -->
+    <section id="intro" aria-labelledby="intro-title">
+      <div id="intro-step"></div>
+      <p id="intro-msg" class="intro-msg" role="status"></p>
+    </section>
     <a class="skip" href="#sheet">Skip to the trip panel</a>
     <div id="flagbar" aria-hidden="true"></div>
 
@@ -68,8 +91,16 @@
     </div>
 
     <div id="fabs">
-      <button id="info" class="fab" type="button" data-action="about" aria-label="About Hamba nami">
-        <svg class="ic" aria-hidden="true"><use href="#i-info" /></svg>
+      <button
+        id="menuBtn"
+        class="fab"
+        type="button"
+        data-action="menu"
+        aria-label="Menu"
+        aria-haspopup="dialog"
+        aria-controls="menu"
+      >
+        <svg class="ic" aria-hidden="true"><use href="#i-menu" /></svg>
       </button>
       <button id="locate" class="fab" type="button" data-action="locate" aria-label="Show my location">
         <svg class="ic" aria-hidden="true"><use href="#i-locate" /></svg>
@@ -135,6 +166,8 @@
             <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pin"></use></svg>Choose on map
           </button>
         </div>
+        <!-- Your trips (js/app/tripsui.js): saved trips and trips you repeat, one tap to plan -->
+        <div id="trips" hidden></div>
         <div id="locCard" class="card">
           <h2 class="card-title">Find taxis near you</h2>
           <p>Turn on location to see the taxi roads you can walk to.</p>
@@ -164,7 +197,7 @@
           <div class="skel" aria-hidden="true"></div>
         </div>
         <p class="fine">
-          Taxi routes are estimated from road maps and are being checked.
+          Every taxi route says how sure we are: estimated, confirmed by riders, from a taxi permit, or check.
           <button type="button" class="link" id="howLink" data-action="about">How it works</button>
         </p>
       </section>
@@ -190,12 +223,18 @@
         </div>
         <div id="alts" role="group" aria-label="Ways to go" hidden></div>
         <div id="planBtns" class="btn-row sticky" hidden>
+          <button id="saveTrip" type="button" class="btn ghost" data-action="save-trip" aria-pressed="false">
+            <svg class="ic inline" aria-hidden="true"><use href="#i-star" /></svg>Save
+          </button>
           <button id="share" type="button" class="btn ghost" data-action="share">
             <svg class="ic inline" aria-hidden="true"><use href="#i-share" /></svg>Share
           </button>
           <button id="go" type="button" class="btn solid" data-action="go">Go now</button>
         </div>
       </section>
+
+      <!-- Check routes (js/app/views/review.js): riders vote whether taxis really go this way -->
+      <section id="review" aria-labelledby="review-title"></section>
 
       <section id="pickbar" aria-label="Choose on map">
         <div class="pk">
@@ -277,6 +316,18 @@
         <svg class="ic" aria-hidden="true"><use href="#i-close" /></svg>
       </button>
     </aside>
+
+    <!-- the menu (js/app/menu.js): a panel from the side; its pages are drawn in #menu-page -->
+    <dialog id="menu" class="drawer" aria-labelledby="menu-title">
+      <div class="drawer-in">
+        <div id="menu-page"></div>
+        <p id="menu-msg" class="mmsg" role="status"></p>
+      </div>
+    </dialog>
+    <!-- log in or create an account when something needs one (js/app/account.js requireSignIn) -->
+    <dialog id="signin" class="signin" aria-labelledby="signin-title"></dialog>
+    <!-- your trips: saved and repeating, to plan, rename or delete (js/app/tripsui.js) -->
+    <dialog id="tripsDlg" aria-labelledby="tripsDlg-title"></dialog>
 
     <dialog id="dialog" aria-labelledby="dlg-title">
       <form method="dialog">
@@ -483,6 +534,146 @@
         <symbol id="i-target" viewBox="0 0 24 24">
           <path d="M12 2v6M12 16v6M2 12h6M16 12h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
           <circle cx="12" cy="12" r="1.8" fill="currentColor" />
+        </symbol>
+        <symbol id="i-menu" viewBox="0 0 24 24">
+          <path
+            d="M4 7h16M4 12h16M4 17h16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-user" viewBox="0 0 24 24">
+          <circle cx="12" cy="8.5" r="4" fill="none" stroke="currentColor" stroke-width="2.2" />
+          <path
+            d="M4.5 20.5c1.2-4 4-6 7.5-6s6.3 2 7.5 6"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-star" viewBox="0 0 24 24">
+          <path
+            d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-star-on" viewBox="0 0 24 24">
+          <path
+            d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"
+            fill="currentColor"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-check" viewBox="0 0 24 24">
+          <path
+            d="M4.5 12.5l5 5 10-11"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-vote" viewBox="0 0 24 24">
+          <path
+            d="M7 11l4-7c1.4 0 2.3 1 2 2.4L12.4 10H18a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7zM3 11h4v9H3z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-chat" viewBox="0 0 24 24">
+          <path
+            d="M4 5h16v11H9l-5 4z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-shield" viewBox="0 0 24 24">
+          <path
+            d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M8.5 12l2.5 2.5 4.5-5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-settings" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2.2" />
+          <path
+            d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-update" viewBox="0 0 24 24">
+          <path
+            d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4.5H15"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-install" viewBox="0 0 24 24">
+          <path
+            d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-key" viewBox="0 0 24 24">
+          <path
+            d="M12 3.5c-3.6 0-6.5 2.9-6.5 6.5v2M18.5 10c0-1.5-.5-2.9-1.4-4M9 10a3 3 0 0 1 6 0v3c0 3-1 5.3-2.6 7.4M12 10v3.5c0 2.4-.9 4.5-2.4 6M5.8 15.5c.4 1.6 1.1 3 2.1 4.2M18.4 13.5c-.1 2.2-.7 4.3-1.7 6"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-camera" viewBox="0 0 24 24">
+          <path
+            d="M3.5 8a2 2 0 0 1 2-2h2.3L9.5 4h5l1.7 2h2.3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <circle cx="12" cy="12.8" r="3.6" fill="none" stroke="currentColor" stroke-width="2.2" />
         </symbol>
       </defs>
     </svg>

@@ -1,6 +1,7 @@
 /* The Worker's rules, kept apart from Cloudflare code so the tests in tests/web/worker.test.js can run them in Node:
-   - what the owner page may publish: only a taxi line's shape and road names. Never permit text, holder names, ID
-     numbers or phone numbers (anything that looks like one is cut out of every text field).
+   - what the owner page may publish: only a taxi line's shape and road names, and for a checked permit only the
+     results of the owner's checks and the month it is valid until. Never permit text, holder names, ID numbers or
+     phone numbers (anything that looks like one is cut out of every text field).
    - the owner key check, and the pauses after too many wrong keys (from one connection, or from everyone). */
 
 /** Generous box around Durban south, [west, south, east, north] in degrees: routes must stay inside it. */
@@ -31,15 +32,75 @@ const METRES_PER_DEGREE_LAT = 110540;
  * @property {string} name
  * @property {string} toward  where the taxi is heading, as riders say it
  * @property {string[]} via  main roads, for the route bubble
- * @property {'permit'} status  always 'permit': riders still see it marked ESTIMATED until rides confirm it
+ * @property {'permit' | 'verified' | 'confirmed'} status  'permit': read from a taxi permit; 'verified': the owner
+ *   also checked the permit itself (permit.checks) and saw it with their own eyes; 'confirmed': a way riders suggested
+ *   and voted for, which the owner checked and published (source 'riders', no permit)
+ * @property {'permit' | 'riders'} source  where the route came from
  * @property {number} length_m
  * @property {[number, number][]} coords  [lon, lat] points, rounded to 5 decimals (about 1 m)
  * @property {number[]} names  for each point, the index of its road in `roads`
  * @property {string[]} roads
  * @property {[number, number][]} nostop  point ranges [start, end) where taxis do not stop (freeways)
  * @property {string[]} replaces  ids of estimated lines this route takes the place of
- * @property {{ listed: string[], published: string }} permit  roads as the permit lists them; date published
+ * @property {Permit} [permit]  every line except a riders' one
  */
+
+/**
+ * @typedef {object} Permit
+ * @property {string[]} listed  roads as the permit lists them
+ * @property {string} published  the day the owner published the route, 'YYYY-MM-DD'
+ * @property {PermitChecks} [checks]  only on a 'verified' line
+ * @property {true} [seen]  the owner saw the permit itself (only on a 'verified' line)
+ * @property {string} [validUntil]  'YYYY-MM' the permit is valid until, or '' when it does not say (a 'verified' line)
+ */
+
+/**
+ * What the owner page checked on a permit (web/js/permit-check.js): each 'pass' or 'warn' (a 'warn' the owner looked
+ * at and accepted).
+ * @typedef {{ document: CheckResult, valid: CheckResult, route: CheckResult, connected: CheckResult }} PermitChecks
+ * @typedef {'pass' | 'warn'} CheckResult
+ */
+
+const CHECK_NAMES = /** @type {const} */ (['document', 'valid', 'route', 'connected']);
+const CHECK_RESULTS = new Set(['pass', 'warn']);
+const MONTH = /^\d{4}-(?:0[1-9]|1[0-2])$/;
+
+/**
+ * The permit part of a line the owner sent, cleaned, for its status.
+ * @param {any} sent  body.permit
+ * @param {'permit' | 'verified'} status
+ * @param {number} now
+ * @returns {{ permit: Permit } | { error: string }}
+ */
+function readPermit(sent, status, now) {
+  /** @type {Permit} */
+  const permit = {
+    listed: scrubList(sent && sent.listed, MAX_LISTED),
+    published: new Date(now).toISOString().slice(0, 10),
+  };
+  if (status === 'permit') return { permit };
+  const checks = sent && sent.checks;
+  if (!checks || typeof checks !== 'object' || !CHECK_NAMES.every(name => CHECK_RESULTS.has(checks[name]))) {
+    return { error: 'A verified route needs the four permit checks.' };
+  }
+  if (sent.seen !== true) return { error: 'Say that you saw the permit yourself.' };
+  const validUntil = sent.validUntil == null ? '' : sent.validUntil;
+  if (validUntil !== '' && (typeof validUntil !== 'string' || !MONTH.test(validUntil))) {
+    return { error: 'The month the permit is valid until could not be read.' };
+  }
+  // 'YYYY-MM' texts sort like the months they name
+  if (validUntil !== '' && validUntil < new Date(now).toISOString().slice(0, 7)) {
+    return { error: 'This permit has expired.' };
+  }
+  return {
+    permit: {
+      ...permit,
+      checks: Object.fromEntries(CHECK_NAMES.map(name => [name, checks[name]])),
+      seen: true,
+      validUntil,
+    },
+  };
+}
 
 /** @param {unknown} value */
 const isId = value => typeof value === 'string' && ID.test(value);
@@ -147,11 +208,24 @@ function lengthInMetres(coords) {
 }
 
 /**
+ * Which kind of line the owner sent: 'verified' and riders' 'confirmed' lines say so; anything else is a permit
+ * line, as before v0.15.
+ * @param {any} body
+ * @returns {'permit' | 'verified' | 'confirmed'}
+ */
+function statusOf(body) {
+  if (body.status === 'verified') return 'verified';
+  if (body.status === 'confirmed' && body.source === 'riders') return 'confirmed';
+  return 'permit';
+}
+
+/**
  * Check a route line sent by the owner page and keep only the fields we allow, cleaned.
  * @param {any} body  the parsed JSON the owner page sent
+ * @param {number} [now]  milliseconds since 1970 (the day published, and whether a permit has expired)
  * @returns {{ line: PublishedLine, error?: undefined } | { error: string, line?: undefined }}
  */
-export function validateLine(body) {
+export function validateLine(body, now = Date.now()) {
   if (!body || typeof body !== 'object') return { error: 'Send a route line.' };
   if (!isId(body.id)) return { error: 'The route needs a short id (letters, numbers and dashes).' };
 
@@ -173,26 +247,36 @@ export function validateLine(body) {
   if (!name || !toward) return { error: 'The route needs a name and where it goes.' };
 
   const replaces = Array.isArray(body.replaces) ? body.replaces.filter(isId).slice(0, MAX_REPLACES) : [];
-  const listed = body.permit && body.permit.listed;
-  return {
-    line: {
-      id: body.id,
-      corridor: isId(body.corridor) ? body.corridor : body.id,
-      from: isId(body.from) ? body.from : null,
-      to: isId(body.to) ? body.to : null,
-      name,
-      toward,
-      via: scrubList(body.via, MAX_VIA),
-      status: 'permit',
-      length_m: lengthInMetres(coords),
-      coords,
-      names: body.names.slice(),
-      roads,
-      nostop: stretches.nostop,
-      replaces,
-      permit: { listed: scrubList(listed, MAX_LISTED), published: new Date().toISOString().slice(0, 10) },
-    },
+  const status = statusOf(body);
+  /** @type {Permit | undefined} */
+  let permit;
+  if (status === 'confirmed') {
+    if (body.permit != null) return { error: 'A route riders confirmed is published without a permit.' };
+  } else {
+    const read = readPermit(body.permit, status, now);
+    if ('error' in read) return read;
+    permit = read.permit;
+  }
+  /** @type {PublishedLine} */
+  const line = {
+    id: body.id,
+    corridor: isId(body.corridor) ? body.corridor : body.id,
+    from: isId(body.from) ? body.from : null,
+    to: isId(body.to) ? body.to : null,
+    name,
+    toward,
+    via: scrubList(body.via, MAX_VIA),
+    status,
+    source: status === 'confirmed' ? 'riders' : 'permit',
+    length_m: lengthInMetres(coords),
+    coords,
+    names: body.names.slice(),
+    roads,
+    nostop: stretches.nostop,
+    replaces,
   };
+  if (permit) line.permit = permit;
+  return { line };
 }
 
 /** The owner key must be at least this long before publishing switches on. */

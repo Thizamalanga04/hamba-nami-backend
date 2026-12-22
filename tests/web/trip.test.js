@@ -27,7 +27,7 @@ const hubName = id => {
   const s = net.stops.find(x => x.id === id);
   return s && s.kind === 'hub' ? shortName(s.name) : '';
 };
-const lookups = { rankName: hubName, landmark: () => '', isEstimated: () => true };
+const lookups = { rankName: hubName, landmark: () => '', statusOf: () => 'estimated' };
 
 // trips across the area: Woodlands, Montclair, Yellowwood Park, Woodhaven, Clairwood, the CBD, Chatsworth
 const PLACES = {
@@ -71,7 +71,7 @@ test('no time words in anything the app says about a trip (owner rule since v0.1
   }
 });
 
-test('Go mode steps: taxi steps carry the estimate flag and where to get off; the last step is arriving', () => {
+test('Go mode steps: taxi steps say how sure the line is and where to get off; the last step is arriving', () => {
   for (const { name, o, to } of trips) {
     const steps = buildSteps(o, { name: 'Warwick Taxi Rank', p: to }, lookups);
     const last = steps[steps.length - 1];
@@ -80,7 +80,7 @@ test('Go mode steps: taxi steps carry the estimate flag and where to get off; th
     const taxis = steps.filter(s => s.kind === 'ride');
     assert.strictEqual(taxis.length, rides(o).length, name);
     for (const s of taxis) {
-      assert.strictEqual(s.estimated, true, name);
+      assert.strictEqual(s.status, 'estimated', name);
       assert.ok(s.off, `${name}: says where to get off`);
       assert.match(s.big, /^Taxi toward /, name);
     }
@@ -88,10 +88,16 @@ test('Go mode steps: taxi steps carry the estimate flag and where to get off; th
   }
 });
 
-test('confirmed lines are not called estimates', () => {
-  const t = trips.find(x => !x.o.walkOnly);
-  const steps = buildSteps(t.o, { name: 'X', p: t.to }, { ...lookups, isEstimated: () => false });
-  assert.ok(steps.filter(s => s.kind === 'ride').every(s => s.estimated === false));
+test('each taxi step says how sure its own line is; walks and arriving say nothing about it', () => {
+  const t = trips.find(x => x.o.changes === 1);
+  const [first, second] = rides(t.o);
+  const sure = { [first.line]: 'confirmed', [second.line]: 'disputed' };
+  const steps = buildSteps(t.o, { name: 'X', p: t.to }, { ...lookups, statusOf: leg => sure[leg.line] || 'estimated' });
+  assert.deepStrictEqual(
+    steps.filter(s => s.kind === 'ride').map(s => s.status),
+    ['confirmed', 'disputed'],
+  );
+  assert.ok(steps.filter(s => s.kind !== 'ride').every(s => s.status === undefined));
 });
 
 test('route bubbles: "Toward <sign>" for one taxi, "Via <where you change>" for a change (owner rule)', () => {
