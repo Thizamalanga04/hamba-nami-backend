@@ -16,3 +16,5 @@ playwright-report/
 blob-report/
 coverage/
 *.log
+.claude/worktrees/
+.claude/settings.local.json

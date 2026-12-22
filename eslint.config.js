@@ -5,6 +5,7 @@ import globals from 'globals';
 export default [
   {
     ignores: [
+      '.claude/**',
       'web/vendor/**',
       'web/tiles/**',
       'web/data/**',

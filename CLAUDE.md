@@ -28,7 +28,22 @@ Owner: solo, beginner developer on a MacBook, under 10 hrs/week, budget under R5
 2. Run `scripts/release.sh "<one line of what changed>"` (add `minor` for bigger features).
    It refreshes the offline list (`npm run stamp`), runs every check (`npm run check`, pytest, and the browser tests when Chromium is installed), bumps `VERSION` (also stamped into `web/sw.js` and `web/version.json`), updates `CHANGELOG.md`, commits, tags and pushes. Cloudflare redeploys from GitHub.
 3. If tests fail, fix them before shipping. Never push a red build.
-4. Tell the owner the new version number and what to look at.
+4. A push is not the same as live. `release.sh` checks the live version at the end; if you ship any other way, run `scripts/check_live.sh 300`. Never say "it's live" unless it printed LIVE OK. If it says BEHIND, that is the next job: find out why before adding more releases.
+5. Tell the owner the new version number and what to look at.
+
+The owner's Mac has no Node (checked 2026-12-22), so `release.sh`, `npm run stamp` and the npm checks cannot run there. Changes under `web/`, `worker/` or `scripts/` are made and released in a cloud session, which has Node. Anything meant to go live needs `release.sh` (it bumps the version); without a bump `check_live.sh` can print LIVE OK for a change that never deployed. After merging a branch, pull `main` before checking. Give `release.sh` a 10-minute command timeout (the live check waits up to 5).
+
+## How much to check (match the risk, don't over-test)
+- Words, docs, comments, colours: look at the diff (and one screenshot if visible). No test runs of your own.
+- One-file logic change: run the tests for that file once (`node --test tests/web/<name>.test.js` or `python3 -m pytest -q tests/<file>`).
+- Screens a rider sees: the above, plus `npm run e2e` once and a phone-size screenshot.
+- Deploy config, Worker, offline helper, stored data, permits or privacy: check as thoroughly as needed, and confirm live.
+- No Node here? Say the npm checks were not run and let GitHub run them.
+- `release.sh` already runs everything: don't run the full suite just before it. Don't re-run passing tests.
+- Do what was asked. List other worthwhile work at the end; don't do it.
+
+## Fresh eyes before people see it
+For anything riders, taxi owners, advertisers or testers will see (screens, wording, pages, documents): once it works, run the `fresh-eyes` agent, giving it the goal and the pass list but not your own opinion of the work. Fix the "must fix" items, then run it once more. Two rounds at most. Finish by saying what is still weak or unchecked.
 
 ## Next up
 - Collect testers' ride recordings (GPX) and use them to confirm or redraw lines; mark confirmed lines `status: confirmed`.

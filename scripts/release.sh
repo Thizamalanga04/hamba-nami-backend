@@ -127,3 +127,12 @@ echo "5/5 Done: v$NEW"
 echo "  Try it on this computer:  npm run serve   then open http://127.0.0.1:8080"
 echo "  Live site: Cloudflare checks and deploys it in a few minutes (see DEPLOY.md). If its checks fail, the live site"
 echo "  stays on the last good version: look at Workers & Pages > hamba-nami-backend > Deployments."
+
+# A push to main is not the same as being live: wait and look (up to 5 minutes).
+if [ "$BRANCH" = main ]; then
+  echo "  Checking the live site..."
+  bash scripts/check_live.sh 300 ||
+    echo "  v$NEW IS already pushed: do not run release.sh again. Find out why the live site has not caught up."
+else
+  echo "  Pushed to branch $BRANCH: NOT live until it is merged into main."
+fi
