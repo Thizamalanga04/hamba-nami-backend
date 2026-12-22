@@ -2,6 +2,7 @@
 // the owner key, and the pause after too many wrong keys from one connection.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { webcrypto } from 'node:crypto';
 import {
   checkKey,
   clientId,
@@ -12,6 +13,9 @@ import {
   nextFailState,
   validateLine,
 } from '../../worker/lines.js';
+
+// Cloudflare's runtime always has crypto; Node has it built in only from version 19 (the deploy gate may run on 18)
+globalThis.crypto ??= /** @type {Crypto} */ (/** @type {unknown} */ (webcrypto));
 
 const line = () => ({
   id: 'permit-montclair-to-cbd',

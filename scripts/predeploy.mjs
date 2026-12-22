@@ -3,7 +3,7 @@
 // deploy stops and the live site keeps the last good version. Like a guard at the door who checks every box before it
 // goes on the shelf. You can run it yourself too: npm run predeploy
 //   1. every JavaScript file can be read (no syntax errors): node --check
-//   2. the unit tests pass: node --test tests/web/*.test.js
+//   2. the unit tests pass: node --test on every tests/web/*.test.js
 //   3. the offline helper's packing list is up to date: node scripts/stamp-sw.mjs --check
 // Node built-ins only, so it works even before (or without) npm install.
 import { spawnSync } from 'node:child_process';
@@ -50,6 +50,14 @@ function runNode(args, { quiet = false } = {}) {
   return result.status === 0;
 }
 
+/** The unit test files (tests/web/*.test.js), sorted. */
+function testFiles() {
+  return readdirSync(join(ROOT, 'tests/web'))
+    .filter(name => name.endsWith('.test.js'))
+    .sort()
+    .map(name => join('tests/web', name));
+}
+
 function checkSyntax() {
   const files = [...SYNTAX_DIRS.flatMap(scriptsUnder), ...SYNTAX_FILES];
   const broken = files.filter(file => !runNode(['--check', file], { quiet: true }));
@@ -59,8 +67,9 @@ function checkSyntax() {
 
 const steps = [
   { name: 'syntax', run: checkSyntax },
-  // a quoted pattern: node finds the files itself, the same on Mac, Linux and Windows
-  { name: 'unit tests', run: () => runNode(['--test', 'tests/web/*.test.js']) },
+  // the test files listed here, not as a pattern: Node only understands patterns from version 21, and Cloudflare's
+  // build may run an older Node
+  { name: 'unit tests', run: () => runNode(['--test', ...testFiles()]) },
   { name: 'offline helper stamp', run: () => runNode(['scripts/stamp-sw.mjs', '--check']) },
 ];
 

@@ -1,3 +1,6 @@
+## v0.14.1 - 2026-12-22
+- Deploy gate runs on the older Node in Cloudflare's build (v0.14.0 was held back by it); GitHub checks install python-multipart
+
 ## v0.14.0 - 2026-12-22
 - Rider and owner pages rebuilt as tested modules: rides saved as you go (ends trimmed), clear loading, no-signal and no-route screens, folding panel, keyboard and screen-reader fixes, no layout jump on start, updates never interrupt a trip or an owner's draft, one live copy per permit route, walking squares stamped by map build
 
