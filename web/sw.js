@@ -16,8 +16,8 @@
    scripts/stamp-sw.mjs (npm run stamp; release.sh runs it for you). REVISION changes whenever any shell file changes,
    so every change reaches phones, and the shell files always come from the same version. */
 
-const VERSION = '0.14.3';
-const REVISION = '2b8417e375eb';
+const VERSION = '0.14.4';
+const REVISION = 'caab2fea472b';
 
 // @static-start
 const STATIC_REVS = {

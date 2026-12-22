@@ -15,9 +15,10 @@ files (the trip planner and search run on the phone).
    - Project name: `hamba-nami-backend` (must match `name` in `wrangler.jsonc`)
    - Build command: leave empty (`wrangler.jsonc` runs the deploy gate itself, see below)
    - Deploy command: `npx wrangler deploy`
-   - Leave the Node and Wrangler versions to Cloudflare: no `.nvmrc`/`.node-version` file and no `wrangler` in
-     `package.json`. Its build picks a Node and a Wrangler that work together; pinning either can break that (v0.14.0
-     was held back because a pinned Wrangler needed a newer Node than the build had).
+   - Root directory: this project's build starts in `web/`. The build command in `wrangler.jsonc` works from there and
+     from the repo folder; any new build step has to as well (v0.14.0 to v0.14.3 were held back because the deploy
+     gate was looked for in `web/scripts/`).
+   - Node and Wrangler are left to Cloudflare (no `.nvmrc`, no `wrangler` in `package.json`): its build uses its own.
    - Root directory: `/`
 5. Click **Deploy**. You get a link like `https://hamba-nami.<your-name>.workers.dev`. Send that link to testers.
 

@@ -1,6 +1,7 @@
 // Run: npm test     Checks of the offline helper's packing list (web/sw.js, written by scripts/stamp-sw.mjs).
 // Everything is worked out from the files as they are: when this fails, run npm run stamp and read the message.
 import test from 'node:test';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -128,5 +129,19 @@ test('new street squares (or tiles, fonts) get a new fingerprint, so phones fetc
     assert.equal(folderRevisionOf('fonts/', web), 'none', 'a missing folder is not an error');
   } finally {
     rmSync(web, { recursive: true, force: true });
+  }
+});
+
+test('the deploy gate is found whether the build starts in the repo or in web/ (Cloudflare starts in web/)', () => {
+  const repo = new URL('../../', import.meta.url).pathname;
+  const config = readFileSync(join(repo, 'wrangler.jsonc'), 'utf8');
+  const command = /"command":\s*"((?:[^"\\]|\\.)*)"/.exec(config)?.[1];
+  assert.ok(command, 'wrangler.jsonc has a build command');
+  // run it with echo in place of node: it says which script it would start, without starting the gate itself
+  for (const folder of ['', 'web']) {
+    const cwd = join(repo, folder);
+    const script = execFileSync('sh', ['-c', command.replace(/\bnode /g, 'echo ')], { cwd, encoding: 'utf8' }).trim();
+    assert.ok(existsSync(join(cwd, script)), `from ${folder || 'the repo'}: ${script} does not exist`);
+    assert.match(script, /scripts\/predeploy\.mjs$/);
   }
 });

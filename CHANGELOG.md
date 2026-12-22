@@ -1,3 +1,6 @@
+## v0.14.4 - 2026-12-22
+- Deploy gate found from web/ too: Cloudflare's build starts there, which held v0.14.0-v0.14.3 back
+
 ## v0.14.3 - 2026-12-22
 - wrangler.jsonc back to plain JSON with comments (no trailing commas), as Cloudflare's build service reads it; lint skips wrangler's temporary files
 

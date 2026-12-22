@@ -12,8 +12,10 @@
   // The deploy gate: `wrangler deploy` runs this first and stops if it fails (syntax, unit tests, offline helper stamp;
   // see scripts/predeploy.mjs). A red check means nothing is deployed: the live site keeps the last good version.
   // `wrangler dev` runs it too, at the start and again when a file in worker/ changes.
+  // Cloudflare's build starts wrangler inside web/ (the project's root directory there) and runs this command from
+  // that folder, so the command finds the gate from either folder.
   "build": {
-    "command": "node scripts/predeploy.mjs",
+    "command": "if [ -f scripts/predeploy.mjs ]; then node scripts/predeploy.mjs; else node ../scripts/predeploy.mjs; fi",
     "watch_dir": "worker"
   },
   "assets": {
