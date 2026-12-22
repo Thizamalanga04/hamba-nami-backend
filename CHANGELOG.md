@@ -1,3 +1,6 @@
+## v0.14.2 - 2026-12-22
+- Cloudflare picks its own Node and Wrangler again (a pinned Wrangler needed a newer Node than its build has, which held v0.14 back)
+
 ## v0.14.1 - 2026-12-22
 - Deploy gate runs on the older Node in Cloudflare's build (v0.14.0 was held back by it); GitHub checks install python-multipart
 

@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
+          node-version: '22' # here only: Cloudflare's build picks its own Node and Wrangler (see DEPLOY.md)
           cache: npm
       - run: npm ci
       - run: npm run lint
@@ -48,7 +48,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
+          node-version: '22' # here only: Cloudflare's build picks its own Node and Wrangler (see DEPLOY.md)
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
