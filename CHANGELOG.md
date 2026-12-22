@@ -1,3 +1,6 @@
+## v0.14.3 - 2026-12-22
+- wrangler.jsonc back to plain JSON with comments (no trailing commas), as Cloudflare's build service reads it; lint skips wrangler's temporary files
+
 ## v0.14.2 - 2026-12-22
 - Cloudflare picks its own Node and Wrangler again (a pinned Wrangler needed a newer Node than its build has, which held v0.14 back)
 

@@ -11,6 +11,7 @@ export default [
       'node_modules/**',
       'build/**',
       'test-results/**',
+      '.wrangler/**', // wrangler's own temporary files (npm run dev)
       'playwright-report/**',
       'web/config.js',
     ],

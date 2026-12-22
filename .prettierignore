@@ -13,3 +13,5 @@ CHANGELOG.md
 *.md
 # written by scripts/release.sh
 web/version.json
+# Cloudflare's build service reads this file too: keep it plain JSON with comments, no trailing commas
+wrangler.jsonc

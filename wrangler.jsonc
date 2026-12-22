@@ -14,14 +14,14 @@
   // `wrangler dev` runs it too, at the start and again when a file in worker/ changes.
   "build": {
     "command": "node scripts/predeploy.mjs",
-    "watch_dir": "worker",
+    "watch_dir": "worker"
   },
   "assets": {
     "directory": "./web",
-    "binding": "ASSETS",
+    "binding": "ASSETS"
   },
   "durable_objects": {
-    "bindings": [{ "name": "STORE", "class_name": "RouteStore" }],
+    "bindings": [{ "name": "STORE", "class_name": "RouteStore" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RouteStore"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RouteStore"] }]
 }
