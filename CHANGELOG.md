@@ -1,3 +1,6 @@
+## v0.14.0 - 2026-12-22
+- Rider and owner pages rebuilt as tested modules: rides saved as you go (ends trimmed), clear loading, no-signal and no-route screens, folding panel, keyboard and screen-reader fixes, no layout jump on start, updates never interrupt a trip or an owner's draft, one live copy per permit route, walking squares stamped by map build
+
 ## v0.13.0 - 2026-12-21
 - Owner page: photograph a taxi permit (read on the phone, personal details removed), check the roads it lists, draw the route along the real roads and publish it to every rider; owner key kept in Cloudflare; walking keeps the lit street band
 

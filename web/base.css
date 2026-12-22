@@ -1,0 +1,347 @@
+/* Hamba nami: shared look for the rider app (style.css) and the owner page (owner.css).
+   Dark night map, South African flag colours as accents. Every colour, size and layer is a token here;
+   the pages use the tokens, never raw values, so the look stays consistent. Contrast ratios are for text on --card. */
+:root {
+  /* flag and brand colours */
+  --flag-green: #007749; /* white text on it: 5.6:1 */
+  --green: #0a9a62;
+  --route: #22c98a; /* the one bright route colour; text on --card 6.5:1 */
+  --gold: #ffb81c; /* black text on it: 12:1 */
+  --red: #de3831;
+  --red-strong: #c8302a; /* white text on it: 5.4:1 */
+  --blue: #3b82f6;
+  --flag-blue: #002395;
+
+  /* surfaces and text */
+  --black: #0b0e12;
+  --land: #161b22;
+  --card: #1b212a;
+  --card-2: #252d38;
+  --line: #2f3846;
+  --ink: #f3f5f8; /* 14.6:1 */
+  --mute: #a3adbc; /* 7.1:1 */
+  --on-route: #04150d;
+
+  /* type scale */
+  --fs-xs: 12px;
+  --fs-sm: 13.5px;
+  --fs-md: 15px;
+  --fs-lg: 17px;
+  --fs-xl: 21px;
+  --fs-2xl: 24px;
+  --fs-hero: 42px;
+
+  /* spacing, shape, depth */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 18px;
+  --r-xl: 24px;
+  --r-pill: 999px;
+  --shadow-1: 0 3px 12px rgba(0, 0, 0, 0.45);
+  --shadow-2: 0 8px 28px rgba(0, 0, 0, 0.5);
+  --tap: 48px; /* comfortable touch target */
+
+  /* layers, lowest to highest */
+  --z-map-ui: 4;
+  --z-sheet: 5;
+  --z-controls: 6;
+  --z-instruction: 7;
+  --z-popover: 8;
+  --z-screen: 12;
+  --z-flag: 20;
+  --z-toast: 30;
+
+  --safe-t: env(safe-area-inset-top);
+  --safe-b: env(safe-area-inset-bottom);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-fast: 120ms;
+  --t-med: 220ms;
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  margin: 0;
+  background: var(--land);
+  color: var(--ink);
+  font:
+    var(--fs-md) / 1.35 system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+:focus-visible {
+  outline: 3px solid var(--route);
+  outline-offset: 2px;
+}
+a {
+  color: var(--route);
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* only for screen readers */
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.ic {
+  width: 1em;
+  height: 1em;
+  display: block;
+  flex: none;
+}
+.ic.inline {
+  display: inline-block;
+  vertical-align: -3px;
+  margin-right: 6px;
+}
+.sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+#flagbar {
+  position: fixed;
+  inset: 0 0 auto;
+  height: calc(5px + var(--safe-t));
+  z-index: var(--z-flag);
+  background: linear-gradient(
+      90deg,
+      var(--flag-green) 0 25%,
+      var(--gold) 25% 40%,
+      #000 40% 55%,
+      #fff 55% 62%,
+      var(--red) 62% 80%,
+      var(--flag-blue) 80%
+    )
+    bottom / 100% 5px no-repeat var(--black);
+  pointer-events: none;
+}
+
+/* buttons */
+.btn {
+  min-height: 50px;
+  border: 0;
+  border-radius: var(--r-pill);
+  padding: 0 var(--sp-4);
+  font-size: 16px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  transition:
+    transform var(--t-fast) var(--ease),
+    filter var(--t-fast);
+}
+.btn.ghost {
+  background: var(--card-2);
+  color: var(--route);
+}
+.btn.solid {
+  background: var(--route);
+  color: var(--on-route);
+}
+.btn.danger {
+  background: var(--card-2);
+  color: #ff8a84;
+}
+.btn:active,
+.press:active {
+  transform: scale(0.97);
+  filter: brightness(1.15);
+}
+.btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+  transform: none;
+}
+.btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+.btn-row.stack {
+  grid-template-columns: 1fr;
+}
+.btn-row.one {
+  grid-template-columns: 1fr;
+}
+.link {
+  border: 0;
+  background: none;
+  color: var(--route);
+  font-weight: 700;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* the ESTIMATED badge: taxi lines are estimates until riders confirm them */
+.est {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--gold);
+  color: #000;
+  line-height: 1.2;
+  vertical-align: middle;
+}
+
+.fine {
+  font-size: var(--fs-sm);
+  color: var(--mute);
+  line-height: 1.45;
+}
+
+/* dialog (shared/dialog.js): a sheet from the bottom on phones, a card in the middle on wide screens */
+dialog#dialog {
+  width: 100%;
+  max-width: 520px;
+  max-height: 86vh;
+  margin: auto auto 0;
+  padding: var(--sp-5) 18px calc(18px + var(--safe-b));
+  border: 0;
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-2);
+  overflow: auto;
+}
+dialog#dialog[open] {
+  animation: rise var(--t-med) var(--ease);
+}
+dialog#dialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+dialog#dialog h2 {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-xl);
+}
+#dlg-body {
+  color: #d3d9e2;
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+#dlg-body p {
+  margin: 0 0 10px;
+}
+#dlg-body b {
+  color: var(--ink);
+}
+#dlg-body small {
+  color: var(--mute);
+}
+@media (min-width: 700px) {
+  dialog#dialog {
+    margin: auto;
+    border-radius: var(--r-xl);
+  }
+}
+
+/* toast (shared/toast.js): stays in the page as a live region; shown by sliding in */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--toast-b, 140px) + 14px);
+  z-index: var(--z-toast);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  max-width: min(92vw, 460px);
+  padding: 10px var(--sp-4);
+  border-radius: var(--r-md);
+  background: #fff;
+  color: #000;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  box-shadow: var(--shadow-1);
+  transform: translate(-50%, 12px);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--t-med) var(--ease),
+    transform var(--t-med) var(--ease);
+}
+.toast.show {
+  transform: translate(-50%, 0);
+  opacity: 1;
+  pointer-events: auto;
+}
+.toast button {
+  border: 0;
+  background: none;
+  color: var(--flag-green);
+  font-weight: 800;
+  padding: 6px 2px;
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}

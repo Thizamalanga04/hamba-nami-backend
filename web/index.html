@@ -1,146 +1,490 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0e12">
-<meta name="description" content="Hamba nami: find the minibus taxi routes near you in Durban south (Montclair, Woodlands, Yellowwood Park, Woodhaven) and where to stand, change and get off.">
-<title>Hamba nami</title>
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="style.css">
-</head>
-<body data-view="home">
-<div id="flagbar"></div>
-<div id="map" aria-label="Map"></div>
-<div id="nomap" hidden><b>The map could not start on this phone.</b><span>Search and directions still work below.</span></div>
-<div id="crosshair" hidden><svg class="ic"><use href="#i-target"/></svg></div>
+<!doctype html>
+<html lang="en-ZA">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0e12" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      name="description"
+      content="Hamba nami: find the minibus taxi routes near you in Durban south (Montclair, Woodlands, Yellowwood Park, Woodhaven) and where to stand, change and get off."
+    />
+    <title>Hamba nami</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+    <link rel="icon" href="icons/favicon-32.png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="stylesheet" href="vendor/maplibre-gl.css" />
+    <link rel="stylesheet" href="base.css" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="config.js"></script>
+    <script defer src="vendor/maplibre-gl.js"></script>
+    <script type="module" src="js/app/main.js"></script>
+    <!-- the app's modules, fetched together instead of one after another (tests/web/shell.test.js keeps this list complete) -->
+    <link rel="modulepreload" href="js/planner.js" />
+    <link rel="modulepreload" href="js/geo.js" />
+    <link rel="modulepreload" href="js/walk.js" />
+    <link rel="modulepreload" href="js/search.js" />
+    <link rel="modulepreload" href="js/mapstyle.js" />
+    <link rel="modulepreload" href="js/shared/announce.js" />
+    <link rel="modulepreload" href="js/shared/dialog.js" />
+    <link rel="modulepreload" href="js/shared/dom.js" />
+    <link rel="modulepreload" href="js/shared/errors.js" />
+    <link rel="modulepreload" href="js/shared/fetch.js" />
+    <link rel="modulepreload" href="js/shared/html.js" />
+    <link rel="modulepreload" href="js/shared/mapkit.js" />
+    <link rel="modulepreload" href="js/shared/storage.js" />
+    <link rel="modulepreload" href="js/shared/sw-client.js" />
+    <link rel="modulepreload" href="js/shared/toast.js" />
+    <link rel="modulepreload" href="js/app/about.js" />
+    <link rel="modulepreload" href="js/app/actions.js" />
+    <link rel="modulepreload" href="js/app/camera.js" />
+    <link rel="modulepreload" href="js/app/config.js" />
+    <link rel="modulepreload" href="js/app/gps.js" />
+    <link rel="modulepreload" href="js/app/mapview.js" />
+    <link rel="modulepreload" href="js/app/nav.js" />
+    <link rel="modulepreload" href="js/app/planning.js" />
+    <link rel="modulepreload" href="js/app/recorder.js" />
+    <link rel="modulepreload" href="js/app/render.js" />
+    <link rel="modulepreload" href="js/app/share.js" />
+    <link rel="modulepreload" href="js/app/state.js" />
+    <link rel="modulepreload" href="js/app/trip.js" />
+    <link rel="modulepreload" href="js/app/views/home.js" />
+    <link rel="modulepreload" href="js/app/views/pick.js" />
+    <link rel="modulepreload" href="js/app/views/preview.js" />
+    <link rel="modulepreload" href="js/app/views/ride.js" />
+    <link rel="modulepreload" href="js/app/views/search.js" />
+  </head>
+  <body data-view="home">
+    <a class="skip" href="#sheet">Skip to the trip panel</a>
+    <div id="flagbar" aria-hidden="true"></div>
 
-<div id="fabs">
-  <button id="info" class="fab" aria-label="About Hamba nami"><svg class="ic"><use href="#i-info"/></svg></button>
-  <button id="locate" class="fab" aria-label="Show my location"><svg class="ic"><use href="#i-locate"/></svg></button>
-  <button id="recenter" class="fab" aria-label="Show whole trip" hidden><svg class="ic"><use href="#i-fit"/></svg></button>
-</div>
-
-<!-- route preview header -->
-<div id="top">
-  <button id="back" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button>
-  <div class="ft">
-    <button class="row" id="fromBtn"><i class="dot you"></i><span id="fromName">Your location</span></button>
-    <button class="row" id="toBtn"><svg class="ic red"><use href="#i-flag"/></svg><span id="toName"></span></button>
-  </div>
-  <button id="swap" aria-label="Swap start and destination"><svg class="ic"><use href="#i-swap"/></svg></button>
-</div>
-<div id="prefs"><label class="pref"><select id="pref" aria-label="Show first"><option value="change">Fewest changes</option><option value="walk">Least walking</option><option value="short">Shortest trip</option></select></label><span class="est">ESTIMATED ROUTES</span></div>
-
-<div id="instr" hidden>
-  <div id="instr-ic"></div>
-  <div id="instr-txt"><div id="instr-big"></div><div id="instr-sub"></div></div>
-  <div id="instr-dots"></div>
-</div>
-<div id="recdot" hidden><i></i>Recording ride</div>
-
-<div id="sheet">
-  <button id="grip" aria-label="Show more"><span></span></button>
-
-  <div id="home">
-    <button id="pill" class="pill"><svg class="ic"><use href="#i-search"/></svg><span>Where to?</span></button>
-    <div id="chips" class="chiprow"></div>
-    <div id="locCard" class="card" hidden></div>
-    <div id="suggest" class="card" hidden>
-      <div class="sg"><span class="sgi"><svg class="ic"><use href="#i-work"/></svg></span><div><b>Heading to work?</b><div class="sub" id="sg-route"></div></div></div>
-      <div class="two"><button id="sg-no" class="btn ghost">No</button><button id="sg-go" class="btn solid">Take a taxi</button></div>
+    <div id="map" role="region" aria-label="Map of taxi routes"></div>
+    <p id="nomap" role="note"><b>The map could not start on this phone.</b> Search and directions still work below.</p>
+    <div id="crosshair" aria-hidden="true">
+      <svg class="ic"><use href="#i-target" /></svg>
     </div>
-    <div class="cap" id="nearCap">Taxis near you</div>
-    <div id="near" class="list"></div>
-    <p class="fine">Taxi routes are estimated from road maps and are being checked. <button id="howLink" class="link">How it works</button></p>
-  </div>
 
-  <div id="plan">
-    <div id="noroute" class="card" hidden></div>
-    <div id="best">
-      <div class="rt"><b id="total">1</b><small id="total-unit">taxi</small><span id="count"></span></div>
-      <div id="via"></div>
-      <div id="tag"></div>
-      <div id="strip"></div>
-      <div id="also" class="fine"></div>
-      <div class="two"><button id="share" class="btn ghost"><svg class="ic inl"><use href="#i-share"/></svg>Share</button><button id="go" class="btn solid">Go now</button></div>
+    <div id="fabs">
+      <button id="info" class="fab" type="button" data-action="about" aria-label="About Hamba nami">
+        <svg class="ic" aria-hidden="true"><use href="#i-info" /></svg>
+      </button>
+      <button id="locate" class="fab" type="button" data-action="locate" aria-label="Show my location">
+        <svg class="ic" aria-hidden="true"><use href="#i-locate" /></svg>
+      </button>
+      <button id="recenter" class="fab" type="button" data-action="recenter" aria-label="Show the whole trip" hidden>
+        <svg class="ic" aria-hidden="true"><use href="#i-fit" /></svg>
+      </button>
     </div>
-    <div id="alts"></div>
-  </div>
 
-  <div id="pickbar">
-    <div class="pk"><svg class="ic red"><use href="#i-pin"/></svg><div><b id="pickName">Move the map</b><small id="pickSub"></small></div></div>
-    <div class="two"><button id="pickNo" class="btn ghost">Cancel</button><button id="pickYes" class="btn solid">Set destination</button></div>
-  </div>
+    <header id="top">
+      <button id="back" class="icon-btn" type="button" data-action="back" aria-label="Back">
+        <svg class="ic" aria-hidden="true"><use href="#i-back" /></svg>
+      </button>
+      <div class="ft">
+        <button class="row" id="fromBtn" type="button" data-action="search-from">
+          <i class="dot you" aria-hidden="true"></i><span class="sr-only">From:</span>
+          <span id="fromName" class="clip">Your location</span>
+        </button>
+        <button class="row" id="toBtn" type="button" data-action="search-to">
+          <svg class="ic red" aria-hidden="true"><use href="#i-flag" /></svg><span class="sr-only">To:</span>
+          <span id="toName" class="clip"></span>
+        </button>
+      </div>
+      <button id="swap" class="icon-btn" type="button" data-action="swap" aria-label="Swap start and destination">
+        <svg class="ic" aria-hidden="true"><use href="#i-swap" /></svg>
+      </button>
+    </header>
+    <section id="instr" aria-labelledby="instr-big">
+      <div id="instr-ic" aria-hidden="true"></div>
+      <div id="instr-txt">
+        <h2 id="instr-big" tabindex="-1"></h2>
+        <p id="instr-sub"></p>
+        <span id="instr-est" class="est" hidden>ESTIMATED ROUTE</span>
+      </div>
+      <div id="instr-dots" aria-hidden="true"></div>
+    </section>
+    <p id="recdot" hidden><i aria-hidden="true"></i>Recording ride</p>
 
-  <div id="nav">
-    <button class="rnd dark" id="end" aria-label="End trip"><svg class="ic"><use href="#i-close"/></svg></button>
-    <div class="navinfo"><b id="nav-step">Step 1</b><span id="nav-rem"></span></div>
-    <button class="rnd warn" id="report" aria-label="Report a problem"><svg class="ic"><use href="#i-report"/></svg></button>
-    <button class="go" id="next" aria-label="Next step"><svg class="ic"><use href="#i-go"/></svg></button>
-  </div>
-</div>
+    <main id="sheet" tabindex="-1">
+      <button
+        id="grip"
+        type="button"
+        data-action="grip"
+        aria-label="Show less"
+        aria-expanded="true"
+        aria-controls="sheet"
+      >
+        <span></span>
+      </button>
 
-<div id="search" hidden>
-  <div class="sbar"><button id="s-back" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button><input id="q" type="search" placeholder="Where to?" autocomplete="off" enterkeyhint="search" aria-label="Search a place, street or suburb"><button id="s-clear" hidden aria-label="Clear"><svg class="ic"><use href="#i-x"/></svg></button></div>
-  <div id="s-quick" class="list"></div>
-  <div id="s-list" class="list" role="listbox"></div>
-</div>
+      <section id="home" aria-labelledby="home-title">
+        <h1 id="home-title" class="sr-only">Hamba nami: taxi routes in Durban south</h1>
+        <button id="pill" class="pill" type="button" data-action="search-to">
+          <svg class="ic" aria-hidden="true"><use href="#i-search" /></svg><span>Where to?</span>
+        </button>
+        <!-- First paint = the app's first render for a new visitor, so the panel does not jump when the app starts. -->
+        <div id="chips" class="chiprow">
+          <button type="button" class="cc" data-action="saved" data-key="home">
+            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-home"></use></svg>Set home</button
+          ><button type="button" class="cc" data-action="saved" data-key="work">
+            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-work"></use></svg>Set work</button
+          ><button type="button" class="cc" data-action="pick-map">
+            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pin"></use></svg>Choose on map
+          </button>
+        </div>
+        <div id="locCard" class="card">
+          <h2 class="card-title">Find taxis near you</h2>
+          <p>Turn on location to see the taxi roads you can walk to.</p>
+          <div class="btn-row one">
+            <button type="button" class="btn solid" data-action="location-card">Turn on location</button>
+          </div>
+        </div>
+        <div id="suggest" class="card" hidden>
+          <div class="sg">
+            <span class="sgi" aria-hidden="true"
+              ><svg class="ic"><use href="#i-work" /></svg
+            ></span>
+            <div>
+              <h2 class="card-title">Heading to work?</h2>
+              <p class="sub" id="sg-route"></p>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn ghost" id="sg-no" data-action="suggest-no">No</button
+            ><button type="button" class="btn solid" id="sg-go" data-action="suggest-go">Take a taxi</button>
+          </div>
+        </div>
+        <h2 class="cap" id="nearCap">Taxi routes</h2>
+        <div id="near" class="list" role="group" aria-labelledby="nearCap" aria-busy="true">
+          <div class="skel" aria-hidden="true"></div>
+          <div class="skel" aria-hidden="true"></div>
+          <div class="skel" aria-hidden="true"></div>
+        </div>
+        <p class="fine">
+          Taxi routes are estimated from road maps and are being checked.
+          <button type="button" class="link" id="howLink" data-action="about">How it works</button>
+        </p>
+      </section>
 
-<div id="reports" hidden>
-  <button data-r="queue"><svg class="ic"><use href="#i-queue"/></svg><span>Long queue</span></button>
-  <button data-r="full"><svg class="ic"><use href="#i-full"/></svg><span>Taxi full</span></button>
-  <button data-r="blocked"><svg class="ic"><use href="#i-report"/></svg><span>Road blocked</span></button>
-  <button data-r="none"><svg class="ic"><use href="#i-taxi"/></svg><span>No taxis</span></button>
-  <button data-r="wrong"><svg class="ic"><use href="#i-swap"/></svg><span>Route is wrong</span></button>
-</div>
+      <section id="plan" aria-label="Routes">
+        <div id="prefs">
+          <label class="pref"
+            ><span class="label">Show first</span
+            ><select id="pref">
+              <option value="change">Fewest changes</option>
+              <option value="walk">Least walking</option>
+              <option value="short">Shortest trip</option>
+            </select></label
+          >
+        </div>
+        <div id="noroute" class="card" hidden></div>
+        <div id="best" hidden>
+          <div class="rt"><b id="total"></b> <small id="total-unit"></small> <span id="count"></span></div>
+          <p id="via"></p>
+          <div id="tag"></div>
+          <div id="strip"></div>
+          <p id="also" class="fine"></p>
+        </div>
+        <div id="alts" role="group" aria-label="Ways to go" hidden></div>
+        <div id="planBtns" class="btn-row sticky" hidden>
+          <button id="share" type="button" class="btn ghost" data-action="share">
+            <svg class="ic inline" aria-hidden="true"><use href="#i-share" /></svg>Share
+          </button>
+          <button id="go" type="button" class="btn solid" data-action="go">Go now</button>
+        </div>
+      </section>
 
-<div id="modal" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="mtitle"><h2 id="mtitle"></h2><div id="mbody"></div><div id="mbtns" class="two"></div></div></div>
-<div id="toast" role="status" aria-live="polite" hidden></div>
-<div id="banner" role="status"><b>AD</b><span id="adtext"></span><button id="adx" aria-label="Close ad">&times;</button></div>
+      <section id="pickbar" aria-label="Choose on map">
+        <div class="pk">
+          <svg class="ic red" aria-hidden="true"><use href="#i-pin" /></svg>
+          <div><b id="pickName" aria-live="polite">Move the map</b><small id="pickSub"></small></div>
+        </div>
+        <div class="btn-row">
+          <button id="pickNo" type="button" class="btn ghost" data-action="back">Cancel</button
+          ><button id="pickYes" type="button" class="btn solid" data-action="pick-confirm">Set destination</button>
+        </div>
+      </section>
 
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <defs>
-    <symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="1.9" fill="currentColor" stroke="none"/><path d="M13 8l-1.6 5 3.2 2.6 1 5.4M11.4 13l-2.8 6M13 9l3.6 2.6M12.2 9.4L9 11.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-taxi" viewBox="0 0 24 24"><path d="M2 16V9a2 2 0 0 1 2-2h10.5l5 4.5H22V16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M5 9.5h3v2.5H5zM10 9.5h3v2.5h-3z" fill="currentColor"/><circle cx="7" cy="17" r="2.2" fill="currentColor"/><circle cx="17" cy="17" r="2.2" fill="currentColor"/></symbol>
-    <symbol id="i-change" viewBox="0 0 24 24"><path d="M5 8h13M14.5 4.5L18 8l-3.5 3.5M19 16H6M9.5 12.5L6 16l3.5 3.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V4M6 5h12l-3 4 3 4H6" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
-    <symbol id="i-go" viewBox="0 0 24 24"><path d="M5 12h13M12.5 5.5L19 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M8 4v15M4.5 15.5L8 19l3.5-3.5M16 20V5M12.5 8.5L16 5l3.5 3.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
-    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-report" viewBox="0 0 24 24"><path d="M12 3.5L22 20H2z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 10v4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="17.3" r="1.3" fill="currentColor"/></symbol>
-    <symbol id="i-queue" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.2" fill="currentColor"/><circle cx="12" cy="7" r="2.2" fill="currentColor"/><circle cx="18" cy="7" r="2.2" fill="currentColor"/><path d="M3 20v-6a3 3 0 0 1 6 0v6M9 20v-6a3 3 0 0 1 6 0v6M15 20v-6a3 3 0 0 1 6 0v6" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
-    <symbol id="i-full" viewBox="0 0 24 24"><path d="M2 16V9a2 2 0 0 1 2-2h10.5l5 4.5H22V16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="7" cy="17" r="2" fill="currentColor"/><circle cx="17" cy="17" r="2" fill="currentColor"/><path d="M4 21L20 3" stroke="#DE3831" stroke-width="2.6" stroke-linecap="round"/></symbol>
-    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7v5.5l3.5 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
-    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 11L12 4l8.5 7M6 9.5V20h12V9.5M10 20v-6h4v6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-work" viewBox="0 0 24 24"><rect x="3" y="7.5" width="18" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M9 7.5V5.5h6v2M3 13h18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
-    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
-    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9 6.8 19.7l1-5.9L3.5 9.7l5.9-.8z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/></symbol>
-    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="10" r="2.4" fill="currentColor"/></symbol>
-    <symbol id="i-hist" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.6" fill="currentColor"/><circle cx="6" cy="12" r="2.6" fill="currentColor"/><circle cx="18" cy="18.5" r="2.6" fill="currentColor"/><path d="M8.3 10.8l7.4-4M8.3 13.2l7.4 4" stroke="currentColor" stroke-width="2.2"/></symbol>
-    <symbol id="i-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor" opacity=".35"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" stroke="#000" stroke-width="2.2" stroke-linecap="round"/></symbol>
-    <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><circle cx="12" cy="12" r="7.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1.8v3M12 19.2v3M1.8 12h3M19.2 12h3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
-    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 11v6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.4" fill="currentColor"/></symbol>
-    <symbol id="i-record" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="4.5" fill="currentColor"/></symbol>
-    <symbol id="i-target" viewBox="0 0 24 24"><path d="M12 2v6M12 16v6M2 12h6M16 12h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/></symbol>
-  </defs>
-</svg>
+      <section id="nav" aria-label="Go mode">
+        <button class="rnd dark" id="end" type="button" data-action="end" aria-label="End trip">
+          <svg class="ic" aria-hidden="true"><use href="#i-close" /></svg>
+        </button>
+        <div class="navinfo"><b id="nav-step"></b><span id="nav-rem"></span></div>
+        <button
+          class="rnd warn"
+          id="report"
+          type="button"
+          data-action="reports"
+          aria-label="Report a problem"
+          aria-expanded="false"
+          aria-controls="reports"
+        >
+          <svg class="ic" aria-hidden="true"><use href="#i-report" /></svg>
+        </button>
+        <button class="go" id="next" type="button" data-action="next" aria-label="Next step">
+          <svg class="ic" aria-hidden="true"><use href="#i-go" /></svg>
+        </button>
+      </section>
+    </main>
 
-<script src="config.js"></script>
-<script src="vendor/maplibre-gl.js"></script>
-<script src="js/walk.js"></script>
-<script src="js/planner.js"></script>
-<script src="js/search.js"></script>
-<script src="js/mapstyle.js"></script>
-<script src="js/app.js"></script>
-</body>
+    <section id="search" aria-label="Search places">
+      <div class="sbar">
+        <button id="s-back" class="icon-btn" type="button" data-action="back" aria-label="Back">
+          <svg class="ic" aria-hidden="true"><use href="#i-back" /></svg>
+        </button>
+        <input
+          id="q"
+          type="search"
+          placeholder="Where to?"
+          autocomplete="off"
+          autocapitalize="words"
+          spellcheck="false"
+          enterkeyhint="search"
+          aria-label="Search a place, street or suburb"
+        />
+        <button id="s-clear" class="icon-btn" type="button" data-action="search-clear" aria-label="Clear" hidden>
+          <svg class="ic" aria-hidden="true"><use href="#i-x" /></svg>
+        </button>
+      </div>
+      <div id="s-quick" class="list"></div>
+      <div id="s-list" class="list"></div>
+    </section>
+
+    <div id="reports" role="group" aria-label="Report a problem" hidden>
+      <button type="button" data-action="report" data-kind="queue">
+        <svg class="ic" aria-hidden="true"><use href="#i-queue" /></svg><span>Long queue</span>
+      </button>
+      <button type="button" data-action="report" data-kind="full">
+        <svg class="ic" aria-hidden="true"><use href="#i-full" /></svg><span>Taxi full</span>
+      </button>
+      <button type="button" data-action="report" data-kind="blocked">
+        <svg class="ic" aria-hidden="true"><use href="#i-report" /></svg><span>Road blocked</span>
+      </button>
+      <button type="button" data-action="report" data-kind="none">
+        <svg class="ic" aria-hidden="true"><use href="#i-taxi" /></svg><span>No taxis</span>
+      </button>
+      <button type="button" data-action="report" data-kind="wrong">
+        <svg class="ic" aria-hidden="true"><use href="#i-swap" /></svg><span>Route is wrong</span>
+      </button>
+    </div>
+
+    <aside id="banner" aria-label="Advert">
+      <b>AD</b><span id="adtext"></span
+      ><button id="adx" type="button" data-action="ad-close" aria-label="Close advert">
+        <svg class="ic" aria-hidden="true"><use href="#i-close" /></svg>
+      </button>
+    </aside>
+
+    <dialog id="dialog" aria-labelledby="dlg-title">
+      <form method="dialog">
+        <h2 id="dlg-title"></h2>
+        <div id="dlg-body"></div>
+        <div id="dlg-btns" class="btn-row"></div>
+      </form>
+    </dialog>
+    <div id="toast" class="toast" role="status" aria-live="polite">
+      <span id="toast-text"></span><button id="toast-btn" type="button" class="link" hidden></button>
+    </div>
+    <div id="sr-polite" class="sr-only" aria-live="polite"></div>
+    <div id="sr-alert" class="sr-only" role="alert"></div>
+
+    <svg class="sprite" aria-hidden="true" focusable="false">
+      <defs>
+        <symbol id="i-walk" viewBox="0 0 24 24">
+          <circle cx="13" cy="4.5" r="1.9" fill="currentColor" stroke="none" />
+          <path
+            d="M13 8l-1.6 5 3.2 2.6 1 5.4M11.4 13l-2.8 6M13 9l3.6 2.6M12.2 9.4L9 11.6"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-taxi" viewBox="0 0 24 24">
+          <path
+            d="M2 16V9a2 2 0 0 1 2-2h10.5l5 4.5H22V16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          />
+          <path d="M5 9.5h3v2.5H5zM10 9.5h3v2.5h-3z" fill="currentColor" />
+          <circle cx="7" cy="17" r="2.2" fill="currentColor" />
+          <circle cx="17" cy="17" r="2.2" fill="currentColor" />
+        </symbol>
+        <symbol id="i-change" viewBox="0 0 24 24">
+          <path
+            d="M5 8h13M14.5 4.5L18 8l-3.5 3.5M19 16H6M9.5 12.5L6 16l3.5 3.5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-flag" viewBox="0 0 24 24">
+          <path
+            d="M6 21V4M6 5h12l-3 4 3 4H6"
+            fill="currentColor"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          />
+        </symbol>
+        <symbol id="i-go" viewBox="0 0 24 24">
+          <path
+            d="M5 12h13M12.5 5.5L19 12l-6.5 6.5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-swap" viewBox="0 0 24 24">
+          <path
+            d="M8 4v15M4.5 15.5L8 19l3.5-3.5M16 20V5M12.5 8.5L16 5l3.5 3.5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-close" viewBox="0 0 24 24">
+          <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+        </symbol>
+        <symbol id="i-fit" viewBox="0 0 24 24">
+          <path
+            d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-report" viewBox="0 0 24 24">
+          <path d="M12 3.5L22 20H2z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" />
+          <path d="M12 10v4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+          <circle cx="12" cy="17.3" r="1.3" fill="currentColor" />
+        </symbol>
+        <symbol id="i-queue" viewBox="0 0 24 24">
+          <circle cx="6" cy="7" r="2.2" fill="currentColor" />
+          <circle cx="12" cy="7" r="2.2" fill="currentColor" />
+          <circle cx="18" cy="7" r="2.2" fill="currentColor" />
+          <path
+            d="M3 20v-6a3 3 0 0 1 6 0v6M9 20v-6a3 3 0 0 1 6 0v6M15 20v-6a3 3 0 0 1 6 0v6"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+          />
+        </symbol>
+        <symbol id="i-full" viewBox="0 0 24 24">
+          <path
+            d="M2 16V9a2 2 0 0 1 2-2h10.5l5 4.5H22V16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linejoin="round"
+          />
+          <circle cx="7" cy="17" r="2" fill="currentColor" />
+          <circle cx="17" cy="17" r="2" fill="currentColor" />
+          <path d="M4 21L20 3" stroke="#DE3831" stroke-width="2.6" stroke-linecap="round" />
+        </symbol>
+        <symbol id="i-home" viewBox="0 0 24 24">
+          <path
+            d="M3.5 11L12 4l8.5 7M6 9.5V20h12V9.5M10 20v-6h4v6"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-work" viewBox="0 0 24 24">
+          <rect x="3" y="7.5" width="18" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2" />
+          <path
+            d="M9 7.5V5.5h6v2M3 13h18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+          />
+        </symbol>
+        <symbol id="i-search" viewBox="0 0 24 24">
+          <circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4" />
+          <path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+        </symbol>
+        <symbol id="i-back" viewBox="0 0 24 24">
+          <path
+            d="M15 5l-7 7 7 7"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-pin" viewBox="0 0 24 24">
+          <path
+            d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+          />
+          <circle cx="12" cy="10" r="2.4" fill="currentColor" />
+        </symbol>
+        <symbol id="i-hist" viewBox="0 0 24 24">
+          <path
+            d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5M12 7.5V12l3 2"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-share" viewBox="0 0 24 24">
+          <circle cx="18" cy="5.5" r="2.6" fill="currentColor" />
+          <circle cx="6" cy="12" r="2.6" fill="currentColor" />
+          <circle cx="18" cy="18.5" r="2.6" fill="currentColor" />
+          <path d="M8.3 10.8l7.4-4M8.3 13.2l7.4 4" stroke="currentColor" stroke-width="2.2" />
+        </symbol>
+        <symbol id="i-x" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" fill="currentColor" opacity=".35" />
+          <path d="M8.5 8.5l7 7M15.5 8.5l-7 7" stroke="#000" stroke-width="2.2" stroke-linecap="round" />
+        </symbol>
+        <symbol id="i-locate" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4.2" fill="currentColor" />
+          <circle cx="12" cy="12" r="7.6" fill="none" stroke="currentColor" stroke-width="2" />
+          <path
+            d="M12 1.8v3M12 19.2v3M1.8 12h3M19.2 12h3"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+          />
+        </symbol>
+        <symbol id="i-info" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="2.2" />
+          <path d="M12 11v6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+          <circle cx="12" cy="7.6" r="1.4" fill="currentColor" />
+        </symbol>
+        <symbol id="i-record" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2" />
+          <circle cx="12" cy="12" r="4.5" fill="currentColor" />
+        </symbol>
+        <symbol id="i-target" viewBox="0 0 24 24">
+          <path d="M12 2v6M12 16v6M2 12h6M16 12h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+          <circle cx="12" cy="12" r="1.8" fill="currentColor" />
+        </symbol>
+      </defs>
+    </svg>
+  </body>
 </html>

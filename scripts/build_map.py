@@ -25,6 +25,8 @@ import pyarrow.parquet as pq
 import shapely.wkb as wkb
 from shapely.geometry import LineString, mapping
 
+from stamp_walk import stamp_walk  # scripts/ is on the path: this file is run as scripts/build_map.py
+
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / 'build' / 'overture'
 WEB = ROOT / 'web'
@@ -409,6 +411,7 @@ def build_walk(seg):
         (out / f'{key}.json').write_text(txt); size += len(txt)
     (out / 'index.json').write_text(json.dumps({'version': 1, 'cell': CELL, 'scale': 1e5, 'cells': sorted(cells),
         'note': 'n = [id, lon*1e5, lat*1e5, ...]; e = [a, b, cost*100, [dx, dy, ...] bends from a (1e-5 deg steps)]'}, separators=(',', ':')))
+    stamp_walk(out)  # every square says which build it belongs to (see scripts/stamp_walk.py)
     print(f'  {len(ids)} junctions, {len(chains)} walkable pieces ({total_len / 1000:.0f} km) in {len(cells)} cells, {size / 1e6:.1f} MB')
 
 # --- 3. vector tiles ----------------------------------------------------------------------------------

@@ -1,2 +1,6 @@
 README.md
 config.example.js
+# tool files that may end up in web/: not part of the site
+package.json
+*.d.ts
+*.map

@@ -8,7 +8,18 @@ The owner page (`web/owner.html`) turns a taxi permit photo into a route on the 
 rider (`worker/`, Cloudflare free plan, owner key = `OWNER_KEY` secret). The photo is read on the phone and never uploaded.
 
 Rebuild the map data: `pip install -r requirements-map.txt` (+ tippecanoe), then `python3 scripts/build_map.py`.
-Tests: `python3 -m pytest -q` and `node --test tests/web/*.test.js`. Ship: `scripts/release.sh "what changed"`.
+
+## Develop
+Once: install Node 22 (https://nodejs.org) and run `npm install` here. Then:
+- `npm run serve`: the app at http://127.0.0.1:8080 (the offline helper is off on your own computer; add `?sw` to try it)
+- `npm run check`: code rules, layout, type check, unit tests and the offline helper's file list (`npm run stamp` updates it)
+- `npm run e2e`: the app in a real browser (first time only: `npx playwright install chromium`)
+- `npm run dev`: the Worker and `/api/` too (wrangler; a test `OWNER_KEY=...` goes in `.dev.vars`, never committed)
+- `python3 -m pytest -q`: the Python tests
+
+Ship: `scripts/release.sh "what changed"`. It runs every check first, then bumps the version, commits and pushes.
+GitHub runs the checks again (`.github/workflows/ci.yml`) and Cloudflare deploys only when its deploy gate
+(`scripts/predeploy.mjs`) is green; otherwise the live site keeps the last good version. Undo a release: `DEPLOY.md`.
 
 ---
 

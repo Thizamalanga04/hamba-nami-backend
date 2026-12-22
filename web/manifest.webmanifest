@@ -1,11 +1,12 @@
 {
+  "id": "./",
   "name": "Hamba nami",
   "short_name": "Hamba nami",
   "description": "Find the minibus taxi you need in Durban south: where to stand, where to change and where to get off.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#0b0e12",
   "theme_color": "#0b0e12",
   "lang": "en-ZA",

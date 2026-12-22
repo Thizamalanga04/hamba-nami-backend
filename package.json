@@ -1,0 +1,31 @@
+{
+  "name": "hamba-nami",
+  "private": true,
+  "description": "Hamba nami: minibus-taxi navigation for Durban south. A static web app (web/) served by a small Cloudflare Worker (worker/).",
+  "type": "module",
+  "scripts": {
+    "serve": "node scripts/serve.mjs --port 8080",
+    "dev": "wrangler dev",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc -p jsconfig.json",
+    "test": "node --test \"tests/web/*.test.js\"",
+    "e2e": "playwright test",
+    "stamp": "node scripts/stamp-sw.mjs",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm test && node scripts/stamp-sw.mjs --check",
+    "predeploy": "node scripts/predeploy.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@eslint/js": "9.39.5",
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.20.8",
+    "eslint": "9.39.5",
+    "globals": "16.5.0",
+    "maplibre-gl": "5.24.2",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3",
+    "wrangler": "4.176.0"
+  }
+}

@@ -10,3 +10,9 @@ build/
 .wrangler/
 .dev.vars
 .dev.vars.*
+node_modules/
+test-results/
+playwright-report/
+blob-report/
+coverage/
+*.log

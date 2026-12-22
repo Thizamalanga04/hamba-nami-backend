@@ -9,14 +9,19 @@
   "preview_urls": false,
   "compatibility_date": "2026-12-01",
   "keep_vars": true,
+  // The deploy gate: `wrangler deploy` runs this first and stops if it fails (syntax, unit tests, offline helper stamp;
+  // see scripts/predeploy.mjs). A red check means nothing is deployed: the live site keeps the last good version.
+  // `wrangler dev` runs it too, at the start and again when a file in worker/ changes.
+  "build": {
+    "command": "node scripts/predeploy.mjs",
+    "watch_dir": "worker",
+  },
   "assets": {
     "directory": "./web",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
   },
   "durable_objects": {
-    "bindings": [{ "name": "STORE", "class_name": "RouteStore" }]
+    "bindings": [{ "name": "STORE", "class_name": "RouteStore" }],
   },
-  "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["RouteStore"] }
-  ]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RouteStore"] }],
 }

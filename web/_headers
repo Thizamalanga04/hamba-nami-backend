@@ -1,12 +1,24 @@
-# Cloudflare reads this file (Workers static assets and Pages). Security headers for every page, cache rules per folder.
+# Cloudflare reads this file (Workers static assets). Security headers for every page, cache rules per folder.
+# scripts/serve.mjs reads it too, so the local server behaves like the live site.
+#
+# Content-Security-Policy: the app only talks to its own site. 'wasm-unsafe-eval' lets the owner page's photo reader
+# (Tesseract) run; 'unsafe-inline' styles are needed by MapLibre and Tesseract; blob: workers are MapLibre's map drawing.
+# Using an outside map (config.js MAP_STYLE_URL or TILES_URL) means adding that map host (and any host its style loads
+# fonts or icons from) to connect-src and img-src below,
+# e.g. connect-src 'self' https://tiles.example.com; img-src 'self' data: blob: https://tiles.example.com
+# Until then the browser blocks it and the app falls back to its own map (js/shared/mapkit.js notes it in the console).
+#
 # Tiles and fonts get a protobuf type so Cloudflare compresses them (about half the mobile data).
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: geolocation=(self), camera=(), microphone=(), payment=()
   X-Frame-Options: SAMEORIGIN
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' https:; worker-src 'self' blob:; child-src blob:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'
+  Cross-Origin-Opener-Policy: same-origin
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; child-src blob:; manifest-src 'self'; object-src 'none'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests
 
+# The pages, the code and the styles: phones ask every time whether they changed (the answer is tiny when they did
+# not). The offline helper (sw.js) keeps its own copy of each version.
 /
   Cache-Control: no-cache
 /index.html
@@ -18,6 +30,8 @@
 /js/*
   Cache-Control: no-cache
 /style.css
+  Cache-Control: no-cache
+/base.css
   Cache-Control: no-cache
 /data/*
   Cache-Control: no-cache

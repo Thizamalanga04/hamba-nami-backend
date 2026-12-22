@@ -1,0 +1,15 @@
+# generated or third-party files: never reformatted
+web/vendor/
+web/tiles/
+web/fonts/
+web/data/
+data/
+build/
+node_modules/
+test-results/
+playwright-report/
+package-lock.json
+CHANGELOG.md
+*.md
+# written by scripts/release.sh
+web/version.json

@@ -1,0 +1,224 @@
+/* The map on the owner page. Think of it as a stack of see-through sheets, one per kind of line:
+   the estimated taxi lines (faint grey), the published permit routes (mint), the way back (dashed),
+   the route being drawn (bright green, gold where it uses roads the permit does not list) and the
+   start, end and map points on top. The page hands over a fresh MapView after every change; this file
+   only draws it. */
+import { bounds, collection, createMap, lineFeature, pointFeature } from '../shared/mapkit.js';
+import { reducedMotion } from '../shared/dom.js';
+
+/** @typedef {import('../geo.js').LngLat} LngLat */
+/** @typedef {import('./data.js').Line} Line */
+/** @typedef {import('./data.js').RouteItem} RouteItem */
+/** @typedef {import('./data.js').RouteResult} RouteResult */
+/** @typedef {import('./data.js').Place} Place */
+
+/**
+ * Everything the map shows.
+ * @typedef {object} MapView
+ * @property {Line[]} estimated the estimated lines from data/network.json
+ * @property {Line[]} published the routes already published from permits
+ * @property {string | null} shownId the published route picked with Show: drawn bold
+ * @property {RouteResult | null} route the route being made
+ * @property {RouteResult | null} back its way back, when it could be drawn
+ * @property {Place | null} from
+ * @property {Place | null} to
+ * @property {RouteItem[]} points map points the route must pass
+ */
+
+/* MapLibre paints with plain colour values, not CSS variables. These match the tokens in base.css. */
+const COLOUR = {
+  estimated: '#9aa3b2',
+  published: '#7fe3bd',
+  route: '#22c98a', // --route
+  routeCasing: '#06281b',
+  offList: '#ffb81c', // --gold
+  start: '#22c98a', // --route
+  end: '#de3831', // --red
+  point: '#ffb81c', // --gold
+  label: '#ffffff',
+  labelHalo: '#0f1318',
+};
+
+/** Where the map opens: Durban south, from Yellowwood Park to the CBD. */
+const START_VIEW = { center: /** @type {LngLat} */ ([30.97, -29.89]), zoom: 11.3 };
+
+const SOURCES = ['estimated', 'published', 'back', 'route', 'off-list', 'points'];
+
+/** @type {import('maplibre-gl').Map | null} */
+let map = null;
+let ready = false;
+/** @type {MapView | null} the latest view, drawn as soon as the map has loaded */
+let latest = null;
+
+/**
+ * Start the map in #map.
+ * @param {{ onTap: (point: LngLat) => void }} options onTap gets every tap or click on the map
+ * @returns {boolean} false when this phone cannot draw maps (no WebGL); every other step still works
+ */
+export function startMap({ onTap }) {
+  try {
+    map = createMap('map', START_VIEW);
+  } catch {
+    map = null;
+    return false;
+  }
+  map.on('load', () => {
+    addLayers();
+    ready = true;
+    if (latest) drawMap(latest);
+  });
+  map.on('click', event => onTap([event.lngLat.lng, event.lngLat.lat]));
+  return true;
+}
+
+function addLayers() {
+  for (const id of SOURCES) map.addSource(id, { type: 'geojson', data: collection([]) });
+  const round = /** @type {const} */ ({ 'line-cap': 'round', 'line-join': 'round' });
+  map.addLayer({
+    id: 'estimated',
+    type: 'line',
+    source: 'estimated',
+    layout: round,
+    paint: { 'line-color': COLOUR.estimated, 'line-opacity': 0.3, 'line-width': 3 },
+  });
+  map.addLayer({
+    id: 'published',
+    type: 'line',
+    source: 'published',
+    layout: round,
+    paint: {
+      'line-color': COLOUR.published,
+      'line-opacity': ['case', ['get', 'shown'], 0.95, 0.45],
+      'line-width': ['case', ['get', 'shown'], 6, 3],
+    },
+  });
+  map.addLayer({
+    id: 'back',
+    type: 'line',
+    source: 'back',
+    layout: round,
+    paint: { 'line-color': COLOUR.published, 'line-width': 3.5, 'line-dasharray': [2, 1.4] },
+  });
+  map.addLayer({
+    id: 'route-casing',
+    type: 'line',
+    source: 'route',
+    layout: round,
+    paint: { 'line-color': COLOUR.routeCasing, 'line-width': 10 },
+  });
+  map.addLayer({
+    id: 'route',
+    type: 'line',
+    source: 'route',
+    layout: round,
+    paint: { 'line-color': COLOUR.route, 'line-width': 6 },
+  });
+  map.addLayer({
+    id: 'off-list',
+    type: 'line',
+    source: 'off-list',
+    layout: round,
+    paint: { 'line-color': COLOUR.offList, 'line-width': 6 },
+  });
+  map.addLayer({
+    id: 'points',
+    type: 'circle',
+    source: 'points',
+    paint: {
+      'circle-radius': 8,
+      'circle-color': ['match', ['get', 'kind'], 'from', COLOUR.start, 'to', COLOUR.end, COLOUR.point],
+      'circle-stroke-color': COLOUR.label,
+      'circle-stroke-width': 2.5,
+    },
+  });
+  map.addLayer({
+    id: 'point-labels',
+    type: 'symbol',
+    source: 'points',
+    layout: {
+      'text-field': ['get', 'label'],
+      'text-font': ['Noto Sans Medium'],
+      'text-size': 12.5,
+      'text-offset': [0, 1.3],
+      'text-anchor': 'top',
+      'text-max-width': 10,
+    },
+    paint: { 'text-color': COLOUR.label, 'text-halo-color': COLOUR.labelHalo, 'text-halo-width': 1.6 },
+  });
+}
+
+/**
+ * The stretches of a route on roads the permit does not list. They are drawn gold so the owner checks them.
+ * route.onList has one flag per piece between two neighbouring coordinates.
+ * @param {RouteResult} route
+ * @returns {number[][][]} one list of coordinates per stretch
+ */
+function offListStretches(route) {
+  /** @type {number[][][]} */
+  const stretches = [];
+  /** @type {number[][] | null} */
+  let current = null;
+  route.onList.forEach((onList, i) => {
+    if (onList) {
+      current = null;
+      return;
+    }
+    if (!current) {
+      current = [route.coords[i]];
+      stretches.push(current);
+    }
+    current.push(route.coords[i + 1]);
+  });
+  return stretches;
+}
+
+/**
+ * Draw this view. Before the map has loaded, the view is kept and drawn on load.
+ * @param {MapView} view
+ */
+export function drawMap(view) {
+  latest = view;
+  if (!ready) return;
+  /** @param {string} id @param {import('geojson').Feature[]} features */
+  const show = (id, features) =>
+    /** @type {import('maplibre-gl').GeoJSONSource} */ (map.getSource(id)).setData(collection(features));
+
+  show(
+    'estimated',
+    view.estimated.map(line => lineFeature(line.coords)),
+  );
+  show(
+    'published',
+    view.published.map(line => lineFeature(line.coords, { shown: line.id === view.shownId })),
+  );
+  show('route', view.route ? [lineFeature(view.route.coords)] : []);
+  show('back', view.back ? [lineFeature(view.back.coords)] : []);
+  show('off-list', view.route ? offListStretches(view.route).map(stretch => lineFeature(stretch)) : []);
+
+  /** @type {import('geojson').Feature[]} */
+  const points = [];
+  if (view.from) points.push(pointFeature(view.from.p, { kind: 'from', label: view.from.name }));
+  if (view.to) points.push(pointFeature(view.to.p, { kind: 'to', label: view.to.name }));
+  for (const point of view.points) points.push(pointFeature(point.p, { kind: 'point', label: point.label }));
+  show('points', points);
+}
+
+/**
+ * Move the map so all these points are in view.
+ * @param {number[][]} points
+ */
+export function fitTo(points) {
+  const box = bounds(points);
+  if (!ready || !box) return;
+  map.fitBounds(box, { padding: 40, maxZoom: 15.5, duration: reducedMotion() ? 0 : 600 });
+}
+
+/**
+ * The middle of the map, for owners who move the map with the keyboard instead of tapping it.
+ * @returns {LngLat | null}
+ */
+export function mapCentre() {
+  if (!map) return null;
+  const centre = map.getCenter();
+  return [centre.lng, centre.lat];
+}

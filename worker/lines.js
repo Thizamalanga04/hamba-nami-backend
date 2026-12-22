@@ -1,50 +1,419 @@
-/* Checks for what the owner page publishes. Only a taxi line's shape and road names are kept: never permit text,
-   holder names, ID numbers or phone numbers (anything that looks like one is cut out of every text field). */
-export const AREA = [30.7, -30.2, 31.25, -29.6];          // generous box around Durban south (lon/lat)
-const ID = /^[a-z0-9][a-z0-9-]{2,79}$/;
-const scrub = (s, max) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\d[\d\s-]{5,}\d/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+/* The Worker's rules, kept apart from Cloudflare code so the tests in tests/web/worker.test.js can run them in Node:
+   - what the owner page may publish: only a taxi line's shape and road names. Never permit text, holder names, ID
+     numbers or phone numbers (anything that looks like one is cut out of every text field).
+   - the owner key check, and the pauses after too many wrong keys (from one connection, or from everyone). */
 
-export function validateLine(b) {
-  if (!b || typeof b !== 'object') return { error: 'Send a route line.' };
-  if (!ID.test(b.id || '')) return { error: 'The route needs a short id (letters, numbers and dashes).' };
-  const c = b.coords;
-  if (!Array.isArray(c) || c.length < 2 || c.length > 20000) return { error: 'The route line must have between 2 and 20000 points.' };
-  const coords = [];
-  for (const p of c) {
-    if (!Array.isArray(p) || p.length !== 2 || !p.every(Number.isFinite)) return { error: 'A point of the route is not a number pair.' };
-    if (p[0] < AREA[0] || p[0] > AREA[2] || p[1] < AREA[1] || p[1] > AREA[3]) return { error: 'The route goes outside the Hamba nami area.' };
-    coords.push([Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5]);
-  }
-  if (!Array.isArray(b.roads) || b.roads.length > 1000) return { error: 'Road names are missing.' };
-  const roads = b.roads.map(r => scrub(r, 100));
-  if (!Array.isArray(b.names) || b.names.length !== coords.length || !b.names.every(n => Number.isInteger(n) && n >= 0 && n < roads.length))
-    return { error: 'Road names do not line up with the route.' };
-  const nostop = [];
-  for (const r of Array.isArray(b.nostop) ? b.nostop.slice(0, 500) : []) {
-    if (!Array.isArray(r) || r.length !== 2 || !r.every(Number.isInteger) || r[0] < 0 || r[1] > coords.length || r[0] >= r[1]) return { error: 'A no-stop stretch is wrong.' };
-    nostop.push([r[0], r[1]]);
-  }
-  const optId = v => (v && ID.test(v) ? v : null);
-  const name = scrub(b.name, 100), toward = scrub(b.toward, 100);
-  if (!name || !toward) return { error: 'The route needs a name and where it goes.' };
-  let length = 0;
-  for (let i = 1; i < coords.length; i++) length += Math.hypot((coords[i][0] - coords[i - 1][0]) * 96500, (coords[i][1] - coords[i - 1][1]) * 110540);
-  return { line: {
-    id: b.id, corridor: optId(b.corridor) || b.id, from: optId(b.from), to: optId(b.to), name, toward,
-    via: (Array.isArray(b.via) ? b.via : []).slice(0, 8).map(v => scrub(v, 100)).filter(Boolean),
-    status: 'permit', length_m: Math.round(length), coords, names: b.names.slice(), roads, nostop,
-    replaces: (Array.isArray(b.replaces) ? b.replaces : []).filter(x => ID.test(x || '')).slice(0, 20),
-    permit: { listed: (b.permit && Array.isArray(b.permit.listed) ? b.permit.listed : []).slice(0, 60).map(v => scrub(v, 100)).filter(Boolean),
-      published: new Date().toISOString().slice(0, 10) }
-  } };
+/** Generous box around Durban south, [west, south, east, north] in degrees: routes must stay inside it. */
+export const AREA = [30.7, -30.2, 31.25, -29.6];
+
+/** Route ids: lower-case letters, numbers and dashes, 3 to 80 characters (also used in /api/lines/<id>). */
+const ID = /^[a-z0-9][a-z0-9-]{2,79}$/;
+
+const MAX_POINTS = 20000;
+const MAX_ROADS = 1000;
+const MAX_NO_STOP = 500;
+const MAX_VIA = 8;
+const MAX_REPLACES = 20;
+const MAX_LISTED = 60;
+const MAX_TEXT = 100;
+
+// Metres per degree at Durban's latitude (about 30 degrees south): close enough for a route's length.
+const METRES_PER_DEGREE_LON = 96500;
+const METRES_PER_DEGREE_LAT = 110540;
+
+/**
+ * A published taxi line, as stored in the Durable Object and served at GET /api/lines.
+ * @typedef {object} PublishedLine
+ * @property {string} id
+ * @property {string} corridor  the estimated line it belongs with (its own id when there is none)
+ * @property {string | null} from  stop id where it starts, if known
+ * @property {string | null} to  stop id where it ends, if known
+ * @property {string} name
+ * @property {string} toward  where the taxi is heading, as riders say it
+ * @property {string[]} via  main roads, for the route bubble
+ * @property {'permit'} status  always 'permit': riders still see it marked ESTIMATED until rides confirm it
+ * @property {number} length_m
+ * @property {[number, number][]} coords  [lon, lat] points, rounded to 5 decimals (about 1 m)
+ * @property {number[]} names  for each point, the index of its road in `roads`
+ * @property {string[]} roads
+ * @property {[number, number][]} nostop  point ranges [start, end) where taxis do not stop (freeways)
+ * @property {string[]} replaces  ids of estimated lines this route takes the place of
+ * @property {{ listed: string[], published: string }} permit  roads as the permit lists them; date published
+ */
+
+/** @param {unknown} value */
+const isId = value => typeof value === 'string' && ID.test(value);
+
+/**
+ * Make owner-typed text safe to keep and show: no control characters or angle brackets, no runs of 7 or more digits
+ * (ID and phone numbers), single spaces, at most `max` characters.
+ * @param {unknown} value
+ * @param {number} max
+ * @returns {string}
+ */
+function scrub(value, max) {
+  return (
+    String(value == null ? '' : value)
+      // eslint-disable-next-line no-control-regex -- control characters are exactly what this removes
+      .replace(/[\u0000-\u001f\u007f<>]/g, ' ')
+      .replace(/\d[\d\s-]{5,}\d/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, max)
+  );
 }
 
-/* the owner key: set once in Cloudflare (Settings, Variables and Secrets, OWNER_KEY, type Secret). Compared without leaking timing. */
+/** @param {unknown} list @param {number} max */
+function scrubList(list, max) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .slice(0, max)
+    .map(item => scrub(item, MAX_TEXT))
+    .filter(Boolean);
+}
+
+/**
+ * @param {unknown} points
+ * @returns {{ coords: [number, number][] } | { error: string }}
+ */
+function readCoords(points) {
+  if (!Array.isArray(points) || points.length < 2 || points.length > MAX_POINTS) {
+    return { error: 'The route line must have between 2 and 20000 points.' };
+  }
+  /** @type {[number, number][]} */
+  const coords = [];
+  for (const point of points) {
+    if (!Array.isArray(point) || point.length !== 2 || !point.every(Number.isFinite)) {
+      return { error: 'A point of the route is not a number pair.' };
+    }
+    const [lon, lat] = point;
+    if (lon < AREA[0] || lon > AREA[2] || lat < AREA[1] || lat > AREA[3]) {
+      return { error: 'The route goes outside the Hamba nami area.' };
+    }
+    coords.push([roundTo5(lon), roundTo5(lat)]);
+  }
+  return { coords };
+}
+
+/** @param {number} degrees */
+const roundTo5 = degrees => Math.round(degrees * 1e5) / 1e5;
+
+/**
+ * Every point names its road by position in the road list.
+ * @param {unknown} names
+ * @param {number} pointCount
+ * @param {number} roadCount
+ */
+function namesLineUp(names, pointCount, roadCount) {
+  return (
+    Array.isArray(names) &&
+    names.length === pointCount &&
+    names.every(index => Number.isInteger(index) && index >= 0 && index < roadCount)
+  );
+}
+
+/**
+ * @param {unknown} stretches  [start, end) point ranges
+ * @param {number} pointCount
+ * @returns {{ nostop: [number, number][] } | { error: string }}
+ */
+function readNoStop(stretches, pointCount) {
+  /** @type {[number, number][]} */
+  const nostop = [];
+  const list = Array.isArray(stretches) ? stretches.slice(0, MAX_NO_STOP) : [];
+  for (const range of list) {
+    const ok =
+      Array.isArray(range) &&
+      range.length === 2 &&
+      range.every(Number.isInteger) &&
+      range[0] >= 0 &&
+      range[1] <= pointCount &&
+      range[0] < range[1];
+    if (!ok) return { error: 'A no-stop stretch is wrong.' };
+    nostop.push([range[0], range[1]]);
+  }
+  return { nostop };
+}
+
+/** @param {[number, number][]} coords */
+function lengthInMetres(coords) {
+  let metres = 0;
+  for (let i = 1; i < coords.length; i++) {
+    const east = (coords[i][0] - coords[i - 1][0]) * METRES_PER_DEGREE_LON;
+    const north = (coords[i][1] - coords[i - 1][1]) * METRES_PER_DEGREE_LAT;
+    metres += Math.hypot(east, north);
+  }
+  return Math.round(metres);
+}
+
+/**
+ * Check a route line sent by the owner page and keep only the fields we allow, cleaned.
+ * @param {any} body  the parsed JSON the owner page sent
+ * @returns {{ line: PublishedLine, error?: undefined } | { error: string, line?: undefined }}
+ */
+export function validateLine(body) {
+  if (!body || typeof body !== 'object') return { error: 'Send a route line.' };
+  if (!isId(body.id)) return { error: 'The route needs a short id (letters, numbers and dashes).' };
+
+  const points = readCoords(body.coords);
+  if ('error' in points) return points;
+  const coords = points.coords;
+
+  if (!Array.isArray(body.roads) || body.roads.length > MAX_ROADS) return { error: 'Road names are missing.' };
+  const roads = body.roads.map(road => scrub(road, MAX_TEXT));
+  if (!namesLineUp(body.names, coords.length, roads.length)) {
+    return { error: 'Road names do not line up with the route.' };
+  }
+
+  const stretches = readNoStop(body.nostop, coords.length);
+  if ('error' in stretches) return stretches;
+
+  const name = scrub(body.name, MAX_TEXT);
+  const toward = scrub(body.toward, MAX_TEXT);
+  if (!name || !toward) return { error: 'The route needs a name and where it goes.' };
+
+  const replaces = Array.isArray(body.replaces) ? body.replaces.filter(isId).slice(0, MAX_REPLACES) : [];
+  const listed = body.permit && body.permit.listed;
+  return {
+    line: {
+      id: body.id,
+      corridor: isId(body.corridor) ? body.corridor : body.id,
+      from: isId(body.from) ? body.from : null,
+      to: isId(body.to) ? body.to : null,
+      name,
+      toward,
+      via: scrubList(body.via, MAX_VIA),
+      status: 'permit',
+      length_m: lengthInMetres(coords),
+      coords,
+      names: body.names.slice(),
+      roads,
+      nostop: stretches.nostop,
+      replaces,
+      permit: { listed: scrubList(listed, MAX_LISTED), published: new Date().toISOString().slice(0, 10) },
+    },
+  };
+}
+
+/** The owner key must be at least this long before publishing switches on. */
+const MIN_KEY_LENGTH = 12;
+
+const encoder = new TextEncoder();
+
+/** @param {string} text @returns {Promise<Uint8Array>} */
+async function sha256(text) {
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(text)));
+}
+
+/** @param {ArrayBuffer | Uint8Array} bytes */
+const toHex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+
+/**
+ * A keyed fingerprint (HMAC-SHA-256) of `message`, with a secret made from the owner key and a purpose word. Different
+ * purposes give unrelated fingerprints, and without the owner key nobody can make or check one.
+ * @param {string} secret  env.OWNER_KEY
+ * @param {string} purpose
+ * @param {string} message
+ * @returns {Promise<string>} 64 hex characters
+ */
+async function keyedHash(secret, purpose, message) {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    await sha256(`hamba-nami ${purpose}\0${secret}`),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  return toHex(await crypto.subtle.sign('HMAC', key, encoder.encode(message)));
+}
+
+/**
+ * Compare two texts in a time that does not depend on where they differ.
+ * @param {string} a
+ * @param {string} b
+ */
+function sameText(a, b) {
+  if (a.length !== b.length) return false;
+  let difference = 0;
+  for (let i = 0; i < a.length; i++) difference |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return difference === 0;
+}
+
+/**
+ * True when OWNER_KEY is set and long enough: publishing is switched on.
+ * @param {unknown} secret  env.OWNER_KEY
+ * @returns {secret is string}
+ */
+export function isKeySet(secret) {
+  return typeof secret === 'string' && secret.length >= MIN_KEY_LENGTH;
+}
+
+/**
+ * Check the "Authorization: Bearer <key>" header against the OWNER_KEY secret (set once in Cloudflare: Settings,
+ * Variables and Secrets, OWNER_KEY, type Secret). Both are hashed first and every byte is compared, so the time taken
+ * does not give away how much of a wrong key was right.
+ * @param {string | null | undefined} header
+ * @param {unknown} secret  env.OWNER_KEY
+ * @returns {Promise<boolean | 'unset'>} 'unset' while OWNER_KEY is missing or too short (publishing switched off)
+ */
 export async function checkKey(header, secret) {
-  if (typeof secret !== 'string' || secret.length < 12) return 'unset';
-  const m = /^Bearer (.{1,200})$/.exec(header || ''); if (!m) return false;
-  const enc = new TextEncoder(), h = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)));
-  const [a, b] = await Promise.all([h(m[1]), h(secret)]);
-  let diff = 0; for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
-  return diff === 0;
+  if (!isKeySet(secret)) return 'unset';
+  const match = /^Bearer (.{1,200})$/.exec(header || '');
+  if (!match) return false;
+  const [typed, real] = await Promise.all([sha256(match[1]), sha256(secret)]);
+  let difference = 0;
+  for (let i = 0; i < typed.length; i++) difference |= typed[i] ^ real[i];
+  return difference === 0;
+}
+
+/* Too many wrong keys. Think of a shop's alarm: one counter per door, and one for the whole building.
+   - One connection: after 20 wrong owner keys in an hour, that connection is paused for the rest of the hour (even
+     the right key is refused there, or guessing would carry on). Other connections, such as the owner's own phone,
+     are not affected. A connection is one internet address; on the newer kind of address (IPv6) every phone or home
+     gets a whole block of them (a /64), so the block counts as one connection and changing address inside it does
+     not give new guesses.
+   - Everyone together: after 100 wrong keys in an hour from all connections together, owner actions are paused for
+     the rest of the hour for every phone that has not used the right key before. So someone with thousands of
+     internet addresses still gets at most 100 guesses an hour.
+   The trade-off: a stranger could keep that second pause going, and a pause that also stopped the owner would lock
+   the owner out for as long as they kept it up. So a phone that has used the right key gets a signed note (a cookie,
+   valid for 90 days and renewed on every use; it holds only the date it was given, signed with a secret made from
+   the owner key) and the pause for everyone does not apply to it. The note is not a key: every owner action still
+   needs the owner key, and the one-connection limit still applies. What a stranger can still do is pause a phone that
+   never used the key (a new phone) for an hour at a time. Changing OWNER_KEY cancels every note. */
+
+/** Wrong owner keys one connection may send in an hour. */
+export const MAX_WRONG_KEYS = 20;
+/** Wrong owner keys all connections together may send in an hour, before phones without a note are paused. */
+export const MAX_WRONG_KEYS_ALL = 100;
+/** How long wrong keys are counted, and how long a pause lasts. */
+export const LOCK_WINDOW_MS = 60 * 60 * 1000;
+/** The name of the "this phone has used the right key" note (a cookie, only sent to /api/). */
+export const TRUSTED_COOKIE = 'hn_owner';
+/** How long the note stays valid without being used. */
+export const TRUSTED_FOR_MS = 90 * 24 * 60 * 60 * 1000;
+
+/**
+ * Wrong keys from one connection (or from everyone) in the current hour.
+ * @typedef {object} FailRecord
+ * @property {number} since  when the first wrong key of this hour came (milliseconds since 1970)
+ * @property {number} count  wrong keys since then
+ */
+
+/**
+ * The hour of this record is over: it no longer counts and can be deleted.
+ * @param {FailRecord} record
+ * @param {number} now  milliseconds since 1970
+ */
+export function isExpired(record, now) {
+  return now - record.since >= LOCK_WINDOW_MS;
+}
+
+/**
+ * @param {FailRecord | undefined} record  undefined when no wrong key came yet
+ * @param {number} now
+ * @param {number} [limit]  MAX_WRONG_KEYS for one connection, MAX_WRONG_KEYS_ALL for everyone together
+ * @returns {boolean} true while paused
+ */
+export function isLocked(record, now, limit = MAX_WRONG_KEYS) {
+  return Boolean(record) && !isExpired(record, now) && record.count >= limit;
+}
+
+/**
+ * The record after one more wrong key. A new hour starts counting from one again.
+ * @param {FailRecord | undefined} record
+ * @param {number} now
+ * @returns {FailRecord}
+ */
+export function nextFailState(record, now) {
+  if (!record || isExpired(record, now)) return { since: now, count: 1 };
+  return { since: record.since, count: record.count + 1 };
+}
+
+const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+
+/**
+ * The 8 groups of an IPv6 address (for example '2001:db8::1'), or null when the text is not one.
+ * @param {string} text  lower case
+ * @returns {string[] | null}
+ */
+function ipv6Groups(text) {
+  if (!text.includes(':') || !/^[0-9a-f:.]+$/.test(text)) return null;
+  // a last part written like IPv4 (64:ff9b::196.25.1.10) stands for two groups
+  const plain = text.replace(/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/, (_, a, b, c, d) =>
+    [a * 256 + Number(b), c * 256 + Number(d)].map(n => n.toString(16)).join(':'),
+  );
+  const halves = plain.split('::');
+  if (plain.includes('.') || halves.length > 2) return null;
+  const [head, tail] = halves.map(half => (half ? half.split(':') : []));
+  const missing = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  if (missing < 0 || (halves.length === 2 && missing < 1)) return null;
+  const groups = [...head, ...Array(missing).fill('0'), ...(tail || [])];
+  return groups.length === 8 && groups.every(group => /^[0-9a-f]{1,4}$/.test(group)) ? groups : null;
+}
+
+/**
+ * The part of an internet address that names one connection: an IPv4 address as it is; for IPv6, its first 64 bits
+ * (the block one phone or home gets), written out in full.
+ * @param {string | null | undefined} address  Cloudflare's CF-Connecting-IP header
+ * @returns {string} 'unknown' when there is no usable address
+ */
+export function addressGroup(address) {
+  const text = String(address || '')
+    .trim()
+    .toLowerCase()
+    .replace(/%.*$/, ''); // no zone ("%eth0")
+  if (IPV4.test(text)) return text;
+  // an IPv4 address written the IPv6 way (::ffff:196.25.1.10) is that IPv4 address
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(text);
+  if (mapped) return mapped[1];
+  const groups = ipv6Groups(text);
+  if (!groups) return 'unknown';
+  return (
+    groups
+      .slice(0, 4)
+      .map(group => group.padStart(4, '0'))
+      .join(':') + '::/64'
+  );
+}
+
+/**
+ * A name for the connection a request came from: a keyed fingerprint of its addressGroup(). The counter only needs
+ * to tell connections apart, so the address itself is never stored, and because the fingerprint needs a secret made
+ * from the owner key, nobody can turn it back into an address by trying every address.
+ * @param {string | null | undefined} address  Cloudflare's CF-Connecting-IP header
+ * @param {string} secret  env.OWNER_KEY
+ * @returns {Promise<string>} 64 hex characters
+ */
+export function clientId(address, secret) {
+  return keyedHash(secret, 'connection', addressGroup(address));
+}
+
+/**
+ * The Set-Cookie value for a phone that just used the right owner key: "<date given>.<signature>".
+ * @param {string} secret  env.OWNER_KEY
+ * @param {number} now
+ * @returns {Promise<string>}
+ */
+export async function trustedCookie(secret, now) {
+  const given = String(Math.floor(now));
+  const signature = await keyedHash(secret, 'trusted phone', given);
+  const maxAge = Math.round(TRUSTED_FOR_MS / 1000);
+  return `${TRUSTED_COOKIE}=${given}.${signature}; Path=/api/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Strict`;
+}
+
+/**
+ * Does the request carry a valid "this phone has used the right key" note?
+ * @param {string | null | undefined} cookieHeader  the request's Cookie header
+ * @param {string} secret  env.OWNER_KEY
+ * @param {number} now
+ * @returns {Promise<boolean>}
+ */
+export async function isTrustedPhone(cookieHeader, secret, now) {
+  const pattern = new RegExp(`(?:^|;\\s*)${TRUSTED_COOKIE}=(\\d{1,15})\\.([0-9a-f]{64})(?:;|$)`);
+  const found = pattern.exec(cookieHeader || '');
+  if (!found) return false;
+  const given = Number(found[1]);
+  if (given > now + 60_000 || now - given >= TRUSTED_FOR_MS) return false;
+  return sameText(found[2], await keyedHash(secret, 'trusted phone', found[1]));
 }

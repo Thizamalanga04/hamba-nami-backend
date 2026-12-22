@@ -1,50 +1,512 @@
-/* Hamba nami owner page (permit -> route). Same dark look and flag colours as the app. */
-:root{--green:#0a9a62;--route:#22c98a;--gold:#FFB81C;--red:#DE3831;--black:#0b0e12;--card:#1b212a;--card2:#252d38;--ink:#f3f5f8;--mute:#98a2b3;--line:#2f3846;--land:#161b22;--safe-t:env(safe-area-inset-top)}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-[hidden]{display:none!important}
-html,body{margin:0;height:100%;background:var(--land);color:var(--ink);font:15px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-button,input,select,textarea{font:inherit;color:inherit}
-:focus-visible{outline:2px solid var(--route);outline-offset:2px}
-#flagbar{position:fixed;top:0;left:0;right:0;height:calc(5px + var(--safe-t));z-index:20;background:linear-gradient(90deg,#007749 0 25%,var(--gold) 25% 40%,#000 40% 55%,#fff 55% 62%,var(--red) 62% 80%,#002395 80%);background-position:bottom;background-size:100% 5px;background-repeat:no-repeat;background-color:var(--black)}
-#map{position:fixed;left:0;right:0;top:calc(5px + var(--safe-t));height:40vh}
-#panel{position:absolute;left:0;right:0;top:calc(40vh + 5px + var(--safe-t));padding:14px 16px 40px;background:var(--black);min-height:60vh}
-#tapnote{position:fixed;left:50%;top:calc(14px + var(--safe-t));transform:translateX(-50%);z-index:10;background:var(--gold);color:#1a1300;font-weight:800;padding:8px 14px;border-radius:99px;box-shadow:0 3px 12px rgba(0,0,0,.5)}
-@media (min-width:900px){#map{left:0;right:auto;width:58vw;height:calc(100vh - 5px)}#panel{position:fixed;left:58vw;top:5px;bottom:0;overflow:auto;min-height:0}}
-header{display:flex;gap:12px;align-items:flex-start;margin-bottom:6px}
-header .back{color:var(--route);text-decoration:none;font-size:24px;line-height:1;padding:4px 6px}
-h1{font-size:20px;margin:2px 0}
-h2{font-size:16px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
-h2 .n{width:24px;height:24px;border-radius:50%;background:var(--route);color:#04150d;display:grid;place-items:center;font-size:13px}
-section{background:var(--card);border-radius:16px;padding:14px;margin:12px 0}
-.fine{color:var(--mute);font-size:13px;margin:4px 0 10px}
-label{display:block;color:var(--mute);font-size:13px;margin:10px 0 4px}
-label.chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px}
-input:not([type=checkbox]),select,textarea{width:100%;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px}
-textarea{resize:vertical;margin-top:10px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
-.row{display:flex;gap:8px;align-items:center}.row input{flex:1}
-.btn{height:46px;border:0;border-radius:99px;font-size:15px;font-weight:700;cursor:pointer;padding:0 16px;background:var(--card2);color:var(--ink);white-space:nowrap}
-.btn.solid{background:var(--route);color:#04150d;width:100%;margin-top:10px}
-.btn.ghost{color:var(--route)}
-.btn.file{display:flex;align-items:center;justify-content:center;gap:8px;color:#04150d}
-.btn:disabled{opacity:.5}
-.msg{font-size:14px;margin-top:8px;min-height:0}.msg:empty{display:none}
-.msg.good{color:var(--route)}.msg.bad{color:#ff8a84}.msg.info{color:var(--mute)}
-.opts{display:flex;flex-direction:column;gap:2px;margin-top:4px}
-.opts button{text-align:left;background:var(--card2);border:0;border-radius:10px;padding:10px 12px;cursor:pointer}
-.opts button small{color:var(--mute);margin-left:6px}
-ol#items{list-style:none;padding:0;margin:6px 0 10px;display:flex;flex-direction:column;gap:6px}
-#items li{display:flex;align-items:center;gap:6px;background:var(--card2);border-radius:12px;padding:6px 6px 6px 10px}
-#items li .ic{font-size:16px;width:22px;text-align:center}
-#items li .nm{flex:1;min-width:0}
-#items li .nm small{display:block;color:var(--mute);font-size:12px}
-#items li.bad{outline:1.5px solid #ff8a84}#items li.bad small{color:#ff8a84}
-#items li button{width:34px;height:34px;border:0;border-radius:9px;background:var(--card);cursor:pointer}
-#items li button.use{width:auto;padding:0 10px;color:var(--route);font-weight:700}
-ul.warn{margin:8px 0 0;padding-left:18px;color:var(--gold);font-size:13.5px}ul.warn:empty{display:none}
-ul.live{list-style:none;padding:0;margin:0 0 6px;display:flex;flex-direction:column;gap:6px}
-ul.live li{background:var(--card2);border-radius:12px;padding:10px 12px;display:flex;gap:8px;align-items:center}
-ul.live li div{flex:1;min-width:0}ul.live li small{display:block;color:var(--mute)}
-ul.live li button{height:36px;border:0;border-radius:99px;padding:0 12px;background:var(--card);cursor:pointer}
-ul.live li button.down{color:#ff8a84}
-.maplibregl-ctrl-attrib{font-size:10px;background:rgba(11,14,18,.6)!important;color:#8892a0}
-.maplibregl-ctrl-attrib a{color:#a7b0bd}
+/* Hamba nami owner page (permit -> route). The colours, sizes, buttons, dialog and toast come from base.css;
+   only what belongs to this page is here.
+   Phones: the map is a band across the top that stays in view while the steps scroll up under it.
+   Wide screens: the map fills the left side and the steps scroll on the right. */
+
+:root {
+  --flag-h: calc(5px + var(--safe-t));
+  --map-h: 38vh;
+  /* error text: the colour of .btn.danger in base.css (7.1:1 on --card, 6.1:1 on --card-2) */
+  --bad-ink: #ff8a84;
+  /* the toast sits at the very bottom here (the rider app lifts it above its bottom sheet) */
+  --toast-b: var(--safe-b);
+}
+@supports (height: 1svh) {
+  /* the height of the screen with the browser's address bar showing, so the band never grows under it */
+  :root {
+    --map-h: 38svh;
+  }
+}
+
+/* When the browser scrolls to a field (Tab, or a message), it stops below the map band, not under it. */
+html {
+  scroll-padding-top: calc(var(--flag-h) + var(--map-h) + var(--sp-3));
+}
+body {
+  padding-top: var(--flag-h);
+  background: var(--black);
+}
+
+/* ---------- the map band ---------- */
+
+.mapband {
+  position: sticky;
+  top: var(--flag-h);
+  z-index: var(--z-controls);
+  height: var(--map-h);
+  background: var(--land);
+}
+#map {
+  position: absolute;
+  inset: 0;
+}
+.maplibregl-ctrl-attrib {
+  font-size: 10px;
+  background: rgba(11, 14, 18, 0.7) !important;
+  color: var(--mute);
+}
+.maplibregl-ctrl-attrib a {
+  color: var(--ink);
+  font-weight: 400;
+}
+
+/* "Tap the map" mode: a gold banner with what to tap, and a crosshair in the middle for keyboard users */
+.tapbar {
+  position: absolute;
+  top: var(--sp-2);
+  left: var(--sp-2);
+  right: var(--sp-2);
+  z-index: var(--z-popover);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--gold);
+  color: #000;
+  box-shadow: var(--shadow-1);
+}
+.tapbar-text {
+  margin: 0;
+  font-weight: 800;
+}
+.tapbar-buttons {
+  display: flex;
+  gap: var(--sp-2);
+}
+.tapbar .btn {
+  background: var(--black);
+  color: var(--ink);
+}
+.tapbar :focus-visible {
+  outline-color: #000; /* the usual green ring hardly shows on gold */
+}
+.crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: var(--z-map-ui);
+  transform: translate(-50%, -50%);
+  font-size: 36px;
+  color: var(--gold);
+  pointer-events: none;
+  filter: drop-shadow(0 0 2px #000);
+}
+
+/* no WebGL: no map, a short note instead, and no "choose on the map" buttons */
+.map-note {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  color: var(--mute);
+  font-size: var(--fs-sm);
+}
+.no-map {
+  scroll-padding-top: calc(var(--flag-h) + var(--sp-3));
+}
+.no-map .mapband {
+  position: static;
+  height: auto;
+}
+.no-map [data-action='tap'] {
+  display: none;
+}
+
+/* ---------- the steps ---------- */
+
+.panel {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: var(--sp-2) var(--sp-4) calc(40px + var(--safe-b));
+}
+.page-head {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: flex-start;
+  margin: var(--sp-2) 0 var(--sp-1);
+}
+.page-head h1 {
+  margin: 8px 0 2px;
+  font-size: var(--fs-xl);
+}
+.page-head .fine {
+  margin: 0;
+}
+.back {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-pill);
+  color: var(--route);
+  font-size: var(--fs-2xl);
+}
+
+.card {
+  margin: var(--sp-3) 0;
+  padding: var(--sp-4);
+  border-radius: var(--r-lg);
+  background: var(--card);
+}
+.card h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-lg);
+}
+.card h3 {
+  margin: var(--sp-4) 0 var(--sp-2);
+  font-size: var(--fs-md);
+}
+.card .fine {
+  margin: var(--sp-1) 0 var(--sp-3);
+}
+/* headings that receive focus from the script (so screen readers start there) need no focus ring */
+[tabindex='-1']:focus {
+  outline: none;
+}
+.step {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--route);
+  color: var(--on-route);
+  font-size: var(--fs-sm);
+}
+.credits {
+  margin: var(--sp-4) 0 0;
+}
+
+/* ---------- form fields ---------- */
+
+label:not(.btn) {
+  display: block;
+  margin: var(--sp-3) 0 var(--sp-1);
+  color: var(--mute);
+  font-size: var(--fs-sm);
+}
+label.chk {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+  color: var(--ink);
+  font-size: var(--fs-md);
+}
+input[type='checkbox'] {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--route);
+}
+input:not([type='checkbox'], [type='file']),
+select,
+textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: 11px var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--card-2);
+  font-size: 16px; /* smaller text makes iPhones zoom in on the field */
+}
+::placeholder {
+  color: var(--mute);
+  opacity: 1;
+}
+textarea {
+  display: block;
+  resize: vertical;
+  font-family: ui-monospace, Menlo, monospace;
+  line-height: 1.45;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.row input {
+  flex: 1;
+  min-width: 0;
+}
+.row .btn {
+  flex: none;
+}
+
+.btn.wide {
+  width: 100%;
+  margin-top: var(--sp-3);
+}
+.btn.small {
+  min-height: 44px;
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-md);
+}
+.btn.icon-only {
+  width: 50px;
+  padding: 0;
+  font-size: 22px;
+}
+/* busy: waiting for the server or for the phone (see setBusy in js/owner/feedback.js) */
+.btn[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+/* the permit photo: the real file input is visually hidden (still reachable with Tab), its label is the button */
+.file-btn {
+  cursor: pointer;
+}
+.file-input:focus-visible + .file-btn {
+  outline: 3px solid var(--route);
+  outline-offset: 2px;
+}
+.file-input:disabled + .file-btn {
+  opacity: 0.55;
+  cursor: progress;
+}
+.ocr-bar {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-top: var(--sp-2);
+  accent-color: var(--route);
+}
+
+/* the message under each step (js/owner/feedback.js); empty ones take no space but stay for screen readers */
+.msg {
+  margin: var(--sp-2) 0 0;
+}
+.msg:empty {
+  margin: 0;
+}
+.msg.good {
+  color: var(--route);
+}
+.msg.bad {
+  color: var(--bad-ink);
+}
+.msg.info {
+  color: var(--mute);
+}
+
+/* suggestions under a text box (js/owner/suggestions.js) */
+.opts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: var(--sp-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.opt {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px var(--sp-3);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--card-2);
+  text-align: left;
+}
+.opt small {
+  margin-left: 6px;
+  color: var(--mute);
+}
+.opt-none {
+  padding: var(--sp-2) 0;
+  color: var(--mute);
+  font-size: var(--fs-sm);
+}
+@media (hover: hover) {
+  .opt:hover {
+    background: var(--line);
+  }
+}
+
+/* ---------- the road list ---------- */
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 var(--sp-2);
+  padding: 0;
+  list-style: none;
+}
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--sp-2);
+  padding: 6px 6px 6px var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--card-2);
+}
+.item.missing {
+  outline: 1.5px solid var(--bad-ink);
+}
+.item-icon {
+  font-size: 20px;
+  color: var(--mute);
+}
+.item-name {
+  flex: 1 1 7.5em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.item-name small {
+  display: block;
+  color: var(--mute);
+  font-size: var(--fs-xs);
+}
+.item.missing .item-name small {
+  color: var(--bad-ink);
+}
+.item-actions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.item-btn,
+.item-use {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--card);
+}
+.item-btn {
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+}
+.item-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.item-use {
+  padding: 0 var(--sp-3);
+  color: var(--route);
+  font-weight: 700;
+}
+
+.warn {
+  margin: var(--sp-2) 0 0;
+  padding-left: 18px;
+  color: var(--gold);
+  font-size: var(--fs-sm);
+}
+.warn:empty {
+  display: none;
+}
+
+/* ---------- published routes ---------- */
+
+.live {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.live-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 10px var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--card-2);
+}
+.live-name {
+  flex: 1 1 12em;
+  min-width: 0;
+  margin: 0;
+}
+.live-name small {
+  display: block;
+  color: var(--mute);
+  font-size: var(--fs-xs);
+}
+.live-actions {
+  display: flex;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+.live-item .btn {
+  background: var(--card);
+}
+.live-none {
+  color: var(--mute);
+  font-size: var(--fs-sm);
+}
+
+/* ---------- a new version is ready: a bar at the bottom until the owner presses Update ---------- */
+
+.update-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--safe-b) + 14px);
+  z-index: var(--z-toast);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: max-content;
+  max-width: min(92vw, 460px);
+  padding: 10px 10px 10px var(--sp-4);
+  border-radius: var(--r-md);
+  background: var(--card-2);
+  color: var(--ink);
+  box-shadow: var(--shadow-1);
+  transform: translateX(-50%);
+}
+.update-bar[hidden] {
+  display: none;
+}
+.update-text {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.update-bar .btn {
+  flex: none;
+}
+/* while the bar shows: short messages appear above it, and the last step can scroll clear of it */
+.has-update {
+  --toast-b: calc(var(--safe-b) + 76px);
+}
+.has-update .panel {
+  padding-bottom: calc(110px + var(--safe-b));
+}
+
+/* ---------- wide screens: map on the left, steps on the right ---------- */
+
+@media (min-width: 900px) {
+  html {
+    scroll-padding-top: calc(var(--flag-h) + var(--sp-3));
+  }
+  .mapband {
+    position: fixed;
+    top: var(--flag-h);
+    left: 0;
+    width: 58vw;
+    height: calc(100vh - var(--flag-h));
+  }
+  .panel {
+    max-width: none;
+    margin: 0 0 0 58vw;
+    padding-inline: var(--sp-5);
+  }
+  .no-map .panel {
+    max-width: 640px;
+    margin: 0 auto;
+  }
+}

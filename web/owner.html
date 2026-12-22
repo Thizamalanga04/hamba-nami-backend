@@ -1,88 +1,305 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b0e12">
-<meta name="robots" content="noindex">
-<title>Hamba nami · Update a route from a permit</title>
-<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="owner.css">
-</head>
-<body>
-<div id="flagbar"></div>
-<div id="map"></div>
-<div id="tapnote" hidden>Tap the map where the route passes</div>
-<main id="panel">
-  <header>
-    <a href="./" class="back" aria-label="Back to Hamba nami">&#8592;</a>
-    <div><h1>Update a route from a permit</h1><p class="fine">For the owner. Riders never see this page.</p></div>
-  </header>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0e12" />
+    <meta name="robots" content="noindex" />
+    <title>Hamba nami · Update a route from a permit</title>
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="vendor/maplibre-gl.css" />
+    <link rel="stylesheet" href="base.css" />
+    <link rel="stylesheet" href="owner.css" />
+    <!-- deferred scripts and the module run in this order, after the page has been read -->
+    <script defer src="config.js"></script>
+    <script defer src="vendor/maplibre-gl.js"></script>
+    <script type="module" src="js/owner/main.js"></script>
+  </head>
+  <body>
+    <!-- icons: drawn once here, used with icon('name') in the scripts or <use href="#i-name"> below -->
+    <svg class="sprite" aria-hidden="true" focusable="false">
+      <symbol id="i-back" viewBox="0 0 24 24">
+        <path
+          d="M15 5l-7 7 7 7"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24">
+        <path
+          d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+        />
+        <circle cx="12" cy="10" r="2.4" fill="currentColor" />
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24">
+        <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-target" viewBox="0 0 24 24">
+        <path d="M12 2v6M12 16v6M2 12h6M16 12h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+        <circle cx="12" cy="12" r="1.8" fill="currentColor" />
+      </symbol>
+      <symbol id="i-arrow-up" viewBox="0 0 24 24">
+        <path
+          d="M12 19V5M5.5 11.5L12 5l6.5 6.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-arrow-down" viewBox="0 0 24 24">
+        <path
+          d="M12 5v14M5.5 12.5L12 19l6.5-6.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24">
+        <path
+          d="M4 20h4.5L19.5 9 15 4.5 4 15.5zM13 6.5l4.5 4.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24">
+        <path
+          d="M3 9a2 2 0 0 1 2-2h2.5L9 4.5h6L16.5 7H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+        <circle cx="12" cy="13.5" r="3.5" fill="none" stroke="currentColor" stroke-width="2.2" />
+      </symbol>
+      <symbol id="i-road" viewBox="0 0 24 24">
+        <path
+          d="M8.5 3L4 21M15.5 3L20 21"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+        />
+        <path
+          d="M12 4v3M12 10.5v3M12 17v3"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+        />
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <rect x="5" y="10.5" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2.2" />
+        <path
+          d="M8 10.5V7.5a4 4 0 0 1 8 0v3"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+        />
+      </symbol>
+    </svg>
 
-  <section>
-    <h2><span class="n">1</span>Owner key</h2>
-    <div class="row"><input id="key" type="password" autocomplete="current-password" placeholder="Owner key" aria-label="Owner key"><button id="keyBtn" class="btn">Check</button></div>
-    <label class="chk"><input type="checkbox" id="keyKeep"> Remember on this phone</label>
-    <div id="keyMsg" class="msg"></div>
-  </section>
+    <div id="flagbar"></div>
 
-  <section>
-    <h2><span class="n">2</span>The permit</h2>
-    <p class="fine"><span aria-hidden="true">&#128274;</span> The photo is read on this phone and is never sent anywhere. ID numbers, phone numbers and holder names are removed from the text.</p>
-    <label class="btn solid file" for="photo"><span aria-hidden="true">&#128247;</span> Photo of the permit</label>
-    <input id="photo" type="file" accept="image/*" hidden>
-    <div id="ocrMsg" class="msg"></div>
-    <textarea id="text" rows="7" spellcheck="false" aria-label="Route text from the permit" placeholder="Or type the route from the permit, e.g.&#10;FROM MONTCLAIR RANK TO DURBAN CBD RANK&#10;VIA KENYON HOWDEN RD, SOUTH COAST RD, ..."></textarea>
-    <button id="readBtn" class="btn solid">Find the roads</button>
-    <div id="readMsg" class="msg"></div>
-  </section>
-
-  <section id="s-route" hidden>
-    <h2><span class="n">3</span>The route</h2>
-    <select id="which" aria-label="Which route on the permit" hidden></select>
-    <div class="ends">
-      <label>Starts at</label>
-      <div class="row"><input id="from" autocomplete="off" placeholder="Rank or place"><button class="btn ghost" data-tap="from" aria-label="Choose the start on the map">&#128205;</button></div>
-      <div class="opts" id="fromOpts"></div>
-      <label>Ends at</label>
-      <div class="row"><input id="to" autocomplete="off" placeholder="Rank or place"><button class="btn ghost" data-tap="to" aria-label="Choose the end on the map">&#128205;</button></div>
-      <div class="opts" id="toOpts"></div>
+    <div id="mapband" class="mapband">
+      <div id="map"></div>
+      <div id="crosshair" class="crosshair" hidden>
+        <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-target"></use></svg>
+      </div>
+      <div id="tapbar" class="tapbar" hidden>
+        <p id="tapText" class="tapbar-text">Tap the map where the route starts</p>
+        <div class="tapbar-buttons">
+          <button id="tapCentre" type="button" class="btn ghost small">
+            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-target"></use></svg>Use the middle
+          </button>
+          <button id="tapCancel" type="button" class="btn ghost small">
+            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-close"></use></svg>Cancel
+          </button>
+        </div>
+      </div>
+      <p id="mapNote" class="map-note" hidden>
+        This phone cannot show the map. You can still type the places and roads, draw the route and publish it.
+      </p>
     </div>
-    <label>Roads, in the order the taxi drives them</label>
-    <ol id="items"></ol>
-    <div class="row"><input id="addRoad" autocomplete="off" placeholder="Add a road"><button class="btn ghost" data-tap="point">&#128205; Point</button></div>
-    <div class="opts" id="roadOpts"></div>
-    <div id="infoMsg" class="msg"></div>
-    <label class="chk"><input type="checkbox" id="back" checked> Also the way back (same roads, in reverse)</label>
-    <button id="drawBtn" class="btn solid">Draw the route</button>
-    <div id="drawMsg" class="msg"></div>
-    <ul id="warn" class="warn"></ul>
-  </section>
 
-  <section id="s-publish" hidden>
-    <h2><span class="n">4</span>Publish</h2>
-    <label for="name">Name riders see</label>
-    <input id="name">
-    <label for="replaces">It replaces</label>
-    <select id="replaces"></select>
-    <p class="fine">Riders still see the route marked ESTIMATED until ride recordings confirm it.</p>
-    <button id="pubBtn" class="btn solid">Publish</button>
-    <div id="pubMsg" class="msg"></div>
-  </section>
+    <main id="panel" class="panel">
+      <header class="page-head">
+        <a href="./" class="back" aria-label="Back to Hamba nami">
+          <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-back"></use></svg>
+        </a>
+        <div>
+          <h1>Update a route from a permit</h1>
+          <p class="fine">For the owner. Riders never see this page.</p>
+        </div>
+      </header>
 
-  <section>
-    <h2>Published routes</h2>
-    <ul id="live" class="live"></ul>
-    <button id="dl" class="btn ghost">Download a copy</button>
-  </section>
-  <p class="fine">Road map: Overture Maps and &copy; OpenStreetMap contributors (ODbL). Photo reading: Tesseract (Apache 2.0), on this phone.</p>
-</main>
-<script src="config.js"></script>
-<script src="vendor/maplibre-gl.js"></script>
-<script src="js/mapstyle.js"></script>
-<script src="js/search.js"></script>
-<script src="js/permit.js"></script>
-<script src="js/owner.js"></script>
-</body>
+      <section class="card" aria-labelledby="h-key">
+        <h2 id="h-key">
+          <span class="step"><span class="sr-only">Step </span>1</span> Owner key
+        </h2>
+        <form id="keyForm" novalidate>
+          <label for="key">Owner key</label>
+          <div class="row">
+            <input
+              id="key"
+              type="password"
+              autocomplete="current-password"
+              autocapitalize="off"
+              spellcheck="false"
+              aria-describedby="keyMsg"
+            />
+            <button id="keyBtn" type="submit" class="btn ghost">Check</button>
+          </div>
+          <label class="chk"><input type="checkbox" id="keyKeep" /> Remember on this phone</label>
+        </form>
+        <p id="keyMsg" class="msg" role="status"></p>
+      </section>
+
+      <section class="card" aria-labelledby="h-permit">
+        <h2 id="h-permit">
+          <span class="step"><span class="sr-only">Step </span>2</span> The permit
+        </h2>
+        <p class="fine">
+          <svg class="ic inline" aria-hidden="true" focusable="false"><use href="#i-lock"></use></svg>The photo is read
+          on this phone and is never sent anywhere. ID numbers, phone numbers and holder names are removed from the
+          text.
+        </p>
+        <!-- the real file picker is hidden but still reachable with Tab; the label below is what people see and press -->
+        <input id="photo" class="sr-only file-input" type="file" accept="image/*" />
+        <label for="photo" class="btn solid wide file-btn">
+          <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-camera"></use></svg>Photo of the permit
+        </label>
+        <p id="ocrMsg" class="msg" role="status"></p>
+        <progress id="ocrBar" class="ocr-bar" max="1" value="0" aria-label="Reading the photo" hidden></progress>
+        <label for="text">The route as written on the permit</label>
+        <textarea
+          id="text"
+          rows="7"
+          spellcheck="false"
+          placeholder="Or type the route from the permit, e.g.&#10;FROM MONTCLAIR RANK TO DURBAN CBD RANK&#10;VIA KENYON HOWDEN RD, SOUTH COAST RD, ..."
+        ></textarea>
+        <button id="readBtn" type="button" class="btn solid wide">Find the roads</button>
+        <p id="readMsg" class="msg" role="status"></p>
+      </section>
+
+      <section id="s-route" class="card" aria-labelledby="h-route" hidden>
+        <h2 id="h-route" tabindex="-1">
+          <span class="step"><span class="sr-only">Step </span>3</span> The route
+        </h2>
+        <div id="whichField" hidden>
+          <label for="which">Which route on the permit</label>
+          <select id="which"></select>
+        </div>
+
+        <label for="from">Starts at</label>
+        <div class="row">
+          <input id="from" autocomplete="off" placeholder="Rank or place" />
+          <button type="button" class="btn ghost icon-only" data-action="tap" data-tap="from">
+            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pin"></use></svg>
+            <span class="sr-only">Choose the start on the map</span>
+          </button>
+        </div>
+        <ul id="fromOpts" class="opts" aria-label="Suggestions for the start"></ul>
+
+        <label for="to">Ends at</label>
+        <div class="row">
+          <input id="to" autocomplete="off" placeholder="Rank or place" />
+          <button type="button" class="btn ghost icon-only" data-action="tap" data-tap="to">
+            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pin"></use></svg>
+            <span class="sr-only">Choose the end on the map</span>
+          </button>
+        </div>
+        <ul id="toOpts" class="opts" aria-label="Suggestions for the end"></ul>
+
+        <h3 id="h-roads" tabindex="-1">Roads, in the order the taxi drives them</h3>
+        <ol id="items" class="items" aria-labelledby="h-roads"></ol>
+
+        <label id="addRoadLabel" for="addRoad">Add a road</label>
+        <div class="row">
+          <input id="addRoad" autocomplete="off" placeholder="Road name" />
+          <button type="button" class="btn ghost" data-action="tap" data-tap="point">
+            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pin"></use></svg
+            ><span class="sr-only">Add a </span>Map point
+          </button>
+        </div>
+        <ul id="roadOpts" class="opts" aria-label="Road names like the one typed"></ul>
+        <p id="infoMsg" class="msg" role="status"></p>
+
+        <label class="chk"
+          ><input type="checkbox" id="back" checked /> Also the way back (same roads, in reverse)</label
+        >
+        <button id="drawBtn" type="button" class="btn solid wide">Draw the route</button>
+        <p id="drawMsg" class="msg" role="status"></p>
+        <ul id="warn" class="warn" aria-label="Things to check"></ul>
+      </section>
+
+      <section id="s-publish" class="card" aria-labelledby="h-publish" hidden>
+        <h2 id="h-publish">
+          <span class="step"><span class="sr-only">Step </span>4</span> Publish
+        </h2>
+        <label for="endName">Where it goes, as riders know it</label>
+        <input id="endName" autocomplete="off" placeholder="e.g. Durban CBD" aria-describedby="signHelp" />
+        <label for="startName">Where it starts, as riders know it</label>
+        <input id="startName" autocomplete="off" placeholder="e.g. Montclair" aria-describedby="signHelp" />
+        <p id="signHelp" class="fine">
+          Riders look for these names on the taxi: “Toward Durban CBD”. The way back shows where it starts.
+        </p>
+        <label for="name">Name riders see</label>
+        <input id="name" autocomplete="off" />
+        <label for="replaces">It replaces</label>
+        <select id="replaces">
+          <option value="">Nothing: add it as a new route</option>
+        </select>
+        <p class="fine">
+          Riders still see the route marked <span class="est">ESTIMATED</span> until ride recordings confirm it.
+        </p>
+        <button id="pubBtn" type="button" class="btn solid wide">Publish</button>
+        <p id="pubMsg" class="msg" role="status"></p>
+      </section>
+
+      <section class="card" aria-labelledby="h-live">
+        <h2 id="h-live">Published routes</h2>
+        <ul id="live" class="live">
+          <li class="live-none">Loading…</li>
+        </ul>
+        <button id="dl" type="button" class="btn ghost wide" disabled>Download a copy</button>
+      </section>
+
+      <p class="fine credits">
+        Road map: Overture Maps and &copy; OpenStreetMap contributors (ODbL). Photo reading: Tesseract (Apache 2.0), on
+        this phone.
+      </p>
+    </main>
+
+    <dialog id="dialog" aria-labelledby="dlg-title">
+      <form method="dialog">
+        <h2 id="dlg-title"></h2>
+        <div id="dlg-body"></div>
+        <div id="dlg-btns"></div>
+      </form>
+    </dialog>
+    <div id="updateBar" class="update-bar" role="status" hidden>
+      <p id="updateText" class="update-text">A new version of this page is ready. Updating reloads the page.</p>
+      <button id="updateBtn" type="button" class="btn solid small">Update</button>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite">
+      <span id="toast-text"></span><button id="toast-btn" type="button" hidden></button>
+    </div>
+    <div id="sr-polite" class="sr-only" aria-live="polite"></div>
+    <div id="sr-alert" class="sr-only" role="alert"></div>
+  </body>
 </html>

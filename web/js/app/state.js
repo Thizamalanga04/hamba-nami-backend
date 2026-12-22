@@ -1,0 +1,128 @@
+/* What the rider app knows right now, in one object, plus what it keeps on the phone between visits.
+   Screens read it and draw; actions change it and ask for a redraw (render.js invalidate()). */
+import { createStorage, is } from '../shared/storage.js';
+import { isFresh } from './recorder.js';
+
+/** @typedef {import('../geo.js').LngLat} LngLat */
+/** @typedef {import('../planner.js').Network} Network */
+/** @typedef {import('../planner.js').Option} Option */
+/** @typedef {'home' | 'search' | 'pick' | 'preview' | 'ride'} View */
+/** @typedef {'to' | 'from' | 'home' | 'work'} Purpose what a search or a map pick is choosing */
+/** @typedef {'off' | 'asking' | 'on' | 'outside' | 'denied' | 'unsupported'} GpsState */
+/** @typedef {'change' | 'walk' | 'short'} Preference */
+
+/**
+ * @typedef {object} Place
+ * @property {string} name
+ * @property {LngLat} p
+ * @property {string} kind 'gps' | 'pin' | 'stop' | a search kind
+ * @property {string} [sub] second line in lists
+ */
+
+/** The phone's storage for this app; every key starts with "hn-". */
+export const storage = createStorage('hn-');
+
+/** @param {unknown} v @returns {v is Place} */
+const isPlace = v => is.object(v) && is.string(v.name) && is.point(v.p) && is.string(v.kind);
+/** @param {unknown} v @returns {v is Preference} */
+const isPreference = v => v === 'change' || v === 'walk' || v === 'short';
+
+/** Keys used by versions before v0.11 that held location data: removed on start. */
+const OLD_KEYS = ['prefs'];
+
+/** Read what is saved, dropping anything damaged or stale. */
+function loadSaved() {
+  for (const k of OLD_KEYS) storage.remove(k);
+  const saved = storage.get('saved', {}, is.object);
+  /** @type {{ home?: Place, work?: Place }} */
+  const places = {};
+  if (isPlace(saved.home)) places.home = saved.home;
+  if (isPlace(saved.work)) places.work = saved.work;
+  const recent = storage.get('recent', [], Array.isArray).filter(isPlace).slice(0, 8);
+  if (!isFresh(storage.get('lastRide', null), Date.now())) storage.remove('lastRide');
+  return { places, recent, pref: storage.get('pref', /** @type {Preference} */ ('change'), isPreference) };
+}
+
+const saved = loadSaved();
+
+export const S = {
+  /** @type {View} */
+  view: 'home',
+
+  /* data */
+  /** @type {Network | null} taxi lines, stops and ranks */
+  net: null,
+  /** @type {any} the planner's prepared network (planner.prepare) */
+  graph: null,
+  /** the taxi lines could not be loaded (no signal on a first visit): say so instead of "finding the way" */
+  netFailed: false,
+  /** @type {any} the place search index, loaded on first use */
+  places: null,
+
+  /* location */
+  /** @type {GpsState} */
+  gps: 'off',
+  /** @type {{ p: LngLat, acc: number, heading: number | null, t: number } | null} */
+  here: null,
+
+  /* the trip */
+  /** @type {Place | null} a chosen start; null means "where I am" */
+  from: null,
+  /** @type {Place | null} */
+  to: null,
+  /** @type {Option[]} */
+  opts: [],
+  sel: 0,
+  planning: false,
+  /** @type {Preference} */
+  pref: saved.pref,
+
+  /* saved on the phone */
+  /** @type {{ home?: Place, work?: Place }} */
+  saved: saved.places,
+  /** @type {Place[]} */
+  recent: saved.recent,
+
+  /* screens */
+  search: {
+    /** @type {Purpose} */ for: 'to',
+    /** @type {View} */ returnTo: 'home',
+    /** @type {import('../search.js').Place[]} */ results: [],
+    /** counts each opening of the search screen (it starts empty each time) */
+    session: 0,
+  },
+  pick: {
+    /** @type {Purpose} */ for: 'to',
+    /** @type {View} */ returnTo: 'home',
+    /** @type {LngLat | null} the spot under the cross */ p: null,
+    label: '',
+  },
+  home: {
+    fitted: false,
+    /** @type {LngLat | null} where "taxis near you" was last worked out */
+    nearFrom: null,
+    suggestionDismissed: false,
+    /** @type {string | null} a taxi line highlighted from the list */
+    focusLine: null,
+  },
+  ride: {
+    /** @type {import('./trip.js').Step[]} */
+    steps: [],
+    step: -1,
+    /** the camera follows the rider */
+    follow: false,
+    /** @type {import('./recorder.js').Recording | null} */
+    rec: null,
+    adShown: false,
+  },
+};
+
+/** Remember a destination in the recent list (newest first, no duplicates). */
+export function rememberPlace(/** @type {Place} */ place) {
+  if (place.kind === 'gps') return;
+  S.recent = [place].concat(S.recent.filter(r => r.name !== place.name)).slice(0, 8);
+  storage.set('recent', S.recent);
+}
+
+/** Every key this app stores on the phone, for "Delete my data". The owner page's key is not touched. */
+export const RIDER_KEYS = ['saved', 'recent', 'pref', 'rec', 'lastRide', 'reports', 'tip', 'errors'];
