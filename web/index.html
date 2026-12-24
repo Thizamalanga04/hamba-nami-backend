@@ -43,6 +43,8 @@
     <link rel="modulepreload" href="js/shared/toast.js" />
     <link rel="modulepreload" href="js/shared/api.js" />
     <link rel="modulepreload" href="js/shared/community-rules.js" />
+    <link rel="modulepreload" href="js/shared/provinces.js" />
+    <link rel="modulepreload" href="js/permit.js" />
     <link rel="modulepreload" href="js/shared/install.js" />
     <link rel="modulepreload" href="js/app/account.js" />
     <link rel="modulepreload" href="js/app/intro.js" />
@@ -74,6 +76,9 @@
     <link rel="modulepreload" href="js/app/views/preview.js" />
     <link rel="modulepreload" href="js/app/views/ride.js" />
     <link rel="modulepreload" href="js/app/views/search.js" />
+    <link rel="modulepreload" href="js/app/views/record.js" />
+    <link rel="modulepreload" href="js/app/rate.js" />
+    <link rel="modulepreload" href="js/app/screenon.js" />
   </head>
   <body data-view="home">
     <!-- the first-run intro (js/app/intro.js): shown when js/boot.js marks the page (html.intro) -->
@@ -135,6 +140,7 @@
       <div id="instr-txt">
         <h2 id="instr-big" tabindex="-1"></h2>
         <p id="instr-sub"></p>
+        <p id="instr-pay" hidden></p>
         <span id="instr-est" class="est" hidden>ESTIMATED ROUTE</span>
       </div>
       <div id="instr-dots" aria-hidden="true"></div>
@@ -223,6 +229,8 @@
             <b id="total"></b> <small id="total-unit"></small> <span id="sure"></span> <span id="count"></span>
           </div>
           <p id="via"></p>
+          <!-- what each taxi costs (js/app/fares.js): a price only once the owner confirmed it -->
+          <ul id="fares" aria-label="Prices"></ul>
           <div id="tag"></div>
           <div id="strip"></div>
           <p id="also" class="fine"></p>
@@ -243,6 +251,9 @@
 
       <!-- Check routes (js/app/views/review.js): riders vote whether taxis really go this way -->
       <section id="review" aria-labelledby="review-title"></section>
+
+      <!-- Add a taxi route I ride (js/app/views/record.js): record the road a taxi takes, then send it -->
+      <section id="record" aria-labelledby="record-title"></section>
 
       <section id="pickbar" aria-label="Choose on map">
         <div class="pk">
@@ -334,6 +345,8 @@
     </dialog>
     <!-- log in or create an account when something needs one (js/app/account.js requireSignIn) -->
     <dialog id="signin" class="signin" aria-labelledby="signin-title"></dialog>
+    <!-- after a trip: "How was the route?", Good or Bad for each taxi (js/app/rate.js) -->
+    <dialog id="rate" class="rate" aria-labelledby="rate-title"></dialog>
     <!-- your trips: saved and repeating, to plan, rename or delete (js/app/tripsui.js) -->
     <dialog id="tripsDlg" aria-labelledby="tripsDlg-title"></dialog>
 
@@ -602,6 +615,35 @@
             stroke-linecap="round"
             stroke-linejoin="round"
           />
+        </symbol>
+        <!-- Good and Bad after a trip (js/app/rate.js): a thumb up, and the same thumb turned down -->
+        <symbol id="i-good" viewBox="0 0 24 24">
+          <path
+            d="M7 11l4-7c1.4 0 2.3 1 2 2.4L12.4 10H18a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7zM3 11h4v9H3z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-bad" viewBox="0 0 24 24">
+          <path
+            d="M7 13l4 7c1.4 0 2.3-1 2-2.4L12.4 14H18a2 2 0 0 0 2-2.3l-1.2-6A2 2 0 0 0 16.8 4H7zM3 13h4V4H3z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <!-- A taxi line's price (js/app/fares.js): a coin -->
+        <symbol id="i-coin" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2" />
+          <circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+        </symbol>
+        <symbol id="i-stop" viewBox="0 0 24 24">
+          <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
         </symbol>
         <symbol id="i-chat" viewBox="0 0 24 24">
           <path

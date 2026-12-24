@@ -65,7 +65,9 @@ test('a ride recording never holds where the ride started or ended, and survives
     await expect(page.locator('#nav-step')).toHaveText(new RegExp(`^Step ${n + 1} of`));
   }
   await page.locator('#next').click();
-  await page.getByRole('button', { name: 'Route was wrong' }).click();
+  await page.locator('#rate-sign-0-0').click(); // several lines pass toward town: the sign of the one ridden
+  await page.locator('#rate-bad-0').click(); // How was the route? Bad
+  await page.locator('#rate-skip').click();
   await page.getByRole('button', { name: 'Not now' }).click(); // do not send it now
   await expect.poll(() => view(page)).toBe('preview');
 

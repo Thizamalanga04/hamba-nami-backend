@@ -6,6 +6,7 @@ import { clearErrors, recentErrors } from '../shared/errors.js';
 import { fetchJSON } from '../shared/fetch.js';
 import { html, nothing } from '../shared/html.js';
 import { toast } from '../shared/toast.js';
+import { deleteGuestPass, guestPassNoted } from './account.js';
 import { isRecording } from './recorder.js';
 import { statusBadge } from './status.js';
 import { RIDER_KEYS, S, forgetOwnerOnPhone, ownerKeyOnPhone, storage } from './state.js';
@@ -48,7 +49,9 @@ export async function showAbout() {
         feedback, or Home/Work with backup on. Rides are only recorded if you say yes, only the part in the taxi, and
         only sent if you send them. Recording is <b>${recording ? 'on' : 'off'}</b>. An account is optional: it keeps
         a nickname, your passkey's public key, your votes and what you send, and your trips and Home/Work only with
-        backup on. Never an e-mail address, phone number or password.</p>
+        backup on. Never an e-mail address, phone number or password. Without an account, rating a route, sending a
+        taxi route or asking for routes uses an anonymous guest pass (no name); Delete my data on this phone deletes
+        what it sent.</p>
       <p class="fine">Map data: Overture Maps and © OpenStreetMap contributors (ODbL). Map engine: MapLibre. Ranks shown
         are from public map data and are not yet checked. Version <span id="ver">${version}</span>.</p>`,
     buttons: [
@@ -80,7 +83,9 @@ function sendProblemReport() {
 }
 
 /** Delete everything Hamba nami keeps on this phone (after asking). An account, if any, is kept: it has its own
-    Delete my account in the profile page. The owner page's note and key go too (the owner types the key again). */
+    Delete my account in the profile page. A guest pass is not an account: what the guest sent with it (votes, routes,
+    asks for routes) is deleted from the server first. The owner page's note and key go too (the owner types the key
+    again). */
 export async function deleteMyData() {
   const ownerKey = ownerKeyOnPhone();
   const answer = await openDialog({
@@ -88,14 +93,23 @@ export async function deleteMyData() {
     body: html`<p>This deletes your Home and Work, your trips, recent places, settings, your last ride recording and
         your reports from this phone.
         ${S.ride.rec ? html`<b>The ride you are recording now is deleted too.</b>` : nothing}</p>
+      ${
+        guestPassNoted() && !S.me
+          ? html`<p>The route votes, taxi routes and asks for routes you sent without an account are deleted from
+              Hamba nami too.</p>`
+          : nothing
+      }
       ${ownerKey ? html`<p>The owner key kept on this phone goes too.</p>` : nothing}
       ${S.me ? html`<p class="fine">Your account is kept, with the trips it backed up.</p>` : nothing}`,
     buttons: [
       { label: 'Keep', value: 'keep' },
-      { label: 'Delete', value: 'delete', primary: true },
+      { label: 'Delete', value: 'delete', primary: true, danger: true },
     ],
   });
   if (answer !== 'delete') return;
+  // what a guest pass sent goes first; if Hamba nami cannot be reached the rider chooses (nothing deleted yet)
+  const sent = await deleteGuestPass();
+  if (sent === 'cancel') return;
   for (const key of RIDER_KEYS) storage.remove(key);
   forgetOwnerOnPhone();
   clearErrors();
@@ -105,7 +119,10 @@ export async function deleteMyData() {
   toast(
     S.me
       ? 'Deleted from this phone. Your account is kept: Profile & settings can delete it.'
-      : 'Deleted. Hamba nami keeps nothing else about you.',
+      : sent === 'phone'
+        ? 'Deleted from this phone. What you sent stays on Hamba nami until you delete your data again with internet.'
+        : 'Deleted. Hamba nami keeps nothing else about you.',
+    sent === 'phone' ? { ms: 6000 } : {},
   );
   setTimeout(() => location.reload(), 1200);
 }

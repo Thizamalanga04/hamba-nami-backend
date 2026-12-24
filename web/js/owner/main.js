@@ -5,6 +5,9 @@
    This file starts the page and joins the parts together. The parts:
      shell.js     the left menu, the views (#overview, #scan...), the owner-access chip, where the map goes
      overview.js  Overview                access.js   Owner access: the owner's passkey or the owner key
+     coverage.js  Coverage: where riders ask for routes and send them, by province
+     prices.js    Prices: each taxi line's price, a placeholder until confirmed with the association
+                  (price-rules.js: reading "R 18.50", and counting)
      scan.js      Scan a permit, step by step: photo.js (1, with camera.js and ocr.js), checklist.js (2),
                   editor.js (3, the route), publish.js (4, and Published routes) with evidence.js (the checks)
      reviews.js   Rider reviews           inbox.js    Feedback from riders
@@ -20,6 +23,8 @@ import { html } from '../shared/html.js';
 import { registerServiceWorker } from '../shared/sw-client.js';
 import { onAccess, onLocked, startAccess } from './access.js';
 import { matchAgain, setKnownAssociations, startChecklist } from './checklist.js';
+import { coverageView, loadCoverage, lockCoverage, startCoverage } from './coverage.js';
+import { loadPrices, lockPrices, publishedChanged, startPrices } from './prices.js';
 import { loadNetwork, loadRoadMap } from './data.js';
 import { getDraft, startEditor } from './editor.js';
 import { inboxSpot, loadInbox, startInbox } from './inbox.js';
@@ -80,6 +85,7 @@ function start() {
     onPublished: showDone,
     onList: () => {
       setKnownAssociations(knownAssociations());
+      publishedChanged();
       renderOverview();
     },
     onWording: refreshScan,
@@ -91,6 +97,13 @@ function start() {
     showMap: shown => (shown ? showMapIn('review') : hideMapIn('review')),
   });
   startInbox({ onChange: redrawMap, fit: fitTo, showMap: () => showMapIn('feedback') });
+  startCoverage({
+    onChange: redrawMap,
+    onSummary: renderOverview,
+    fit: fitTo,
+    showMap: shown => (shown ? showMapIn('coverage') : hideMapIn('coverage')),
+  });
+  startPrices({ onChange: renderOverview });
   startScan({ onChange: renderOverview });
   startShell();
   // rider reviews and feedback are the owner's only: they load once the page can act as the owner; the published
@@ -99,12 +112,18 @@ function start() {
   onAccess(() => {
     loadReviews().finally(renderOverview);
     loadInbox().finally(renderOverview);
+    loadCoverage();
+    loadPrices().finally(renderOverview);
     refreshPublished();
     matchAgain();
     renderOverview();
   });
   onLocked(() => {
     refreshPublished();
+    // nothing the key showed stays on screen (rider routes, asks, placeholder prices and notes), and nothing is asked
+    // of the server without access: the same calm "shows here once this page has owner access" as a fresh page
+    lockCoverage();
+    lockPrices();
     renderOverview();
   });
   startAccess();
@@ -193,6 +212,7 @@ function redrawMap() {
     points: /** @type {RouteItem[]} */ (draft.items.filter(item => item.kind === 'point')),
     review: reviewView(),
     spot: inboxSpot(),
+    sent: coverageView(),
   });
 }
 

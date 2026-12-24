@@ -35,6 +35,9 @@ export function loadPlaces() {
   return loading;
 }
 
+/** Shown above the search results. */
+export const PLACES_AREA = 'Places in Durban south only for now.';
+
 const PLACEHOLDER = {
   to: 'Where to?',
   from: 'Where are you starting?',
@@ -124,15 +127,17 @@ function renderSearch() {
       const near = (origin() || DEFAULT_START).p;
       const found = search(S.places, q, near, 25);
       S.search.results = found;
+      // the place list holds Durban south only (true wherever the rider is, for now)
+      const area = html`<p class="s-area" id="s-area">${icon('info')}<span>${PLACES_AREA}</span></p>`;
       results = found.length
-        ? html`${found.map((e, i) => {
+        ? html`${area}${found.map((e, i) => {
             const [ic, cls, label] = KIND[e.kind] || KIND.p;
             return row(ic, cls, e.name, [label || e.cat, e.area].filter(Boolean).join(' · '), {
               action: 'search-result',
               i,
             });
           })}`
-        : html`<p class="fine">Nothing found for “${q}”. Try a street or suburb name, or choose the spot on the map.</p>`;
+        : html`${area}<p class="fine">Nothing found for “${q}”. Try a street or suburb name, or choose the spot on the map.</p>`;
       if (q !== lastQuery) announceCount(found.length);
     }
   }

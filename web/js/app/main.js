@@ -16,6 +16,7 @@ import { introActions, introShowing, startIntro } from './intro.js';
 import { menuActions } from './menu.js';
 import { centreOn, fitTrip, sheetHeight, visibleArea } from './camera.js';
 import { TIMING } from './config.js';
+import { cleanFares } from './fares.js';
 import { onFix, resumeGPSIfAllowed, startGPS } from './gps.js';
 import { addOverlays, drawOverlays, drawYou, initMap } from './mapview.js';
 import { back, dialogHistory, startNav } from './nav.js';
@@ -27,6 +28,7 @@ import { renderUpdateOffer, startUpdates, updateActions } from './updates.js';
 import { homeActions } from './views/home.js';
 import { namePickedSpot, pickActions } from './views/pick.js';
 import { previewActions } from './views/preview.js';
+import { bindRecord, recordActions } from './views/record.js';
 import { reviewActions } from './views/review.js';
 import { closeReports, followAgain, onRideFix, rideActions, stopFollowing } from './views/ride.js';
 import { bindSearch, loadPlaces, searchActions } from './views/search.js';
@@ -49,6 +51,7 @@ const ACTIONS = {
   ...previewActions,
   ...rideActions,
   ...reviewActions,
+  ...recordActions,
   ...accountActions,
   ...introActions,
   ...menuActions,
@@ -217,6 +220,8 @@ async function loadNetwork() {
   const pub = await published;
   // what riders decided about each line (peer review): { lineId: { s, y, n } }
   S.reviews = pub && pub.reviews && typeof pub.reviews === 'object' ? pub.reviews : {};
+  // the prices the owner confirmed with the taxi associations (only those): { lineId: cents }
+  S.fares = cleanFares(pub && pub.fares);
   S.net = withPublished(net, pub && Array.isArray(pub.lines) ? pub.lines : [], S.reviews);
   S.graph = prepare(S.net);
   showOverlays();
@@ -263,6 +268,7 @@ step('taps', () => {
   delegate(document.body, 'click', ACTIONS);
   $('pref').addEventListener('change', e => setPreference(/** @type {HTMLSelectElement} */ (e.target).value));
   bindSearch();
+  bindRecord();
   bindGrip();
   bindKeys();
   watchSheet();

@@ -1,3 +1,6 @@
+## v0.17.0 - 2026-12-24
+- Rate routes after a trip (guests too), routes and asks from anywhere in South Africa, owner Coverage and Prices pages
+
 ## v0.16.2 - 2026-12-24
 - GitHub's tag step skips old releases it may not label (with a warning) instead of failing; how to add those once
 

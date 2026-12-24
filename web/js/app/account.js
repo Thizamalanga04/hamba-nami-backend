@@ -1,7 +1,11 @@
 /* Accounts: a nickname and a passkey (the phone's fingerprint, face or screen lock). No password, e-mail or phone
-   number, ever. Accounts are optional: guests can do everything except vote on routes and back up their trips.
+   number, ever. Accounts are optional: guests can do everything except back up their trips.
    S.me holds the signed-in rider (null for a guest). The session itself is a cookie the page cannot read (see
    shared/api.js), so only the server can end it: signing out asks the server.
+   A guest who rates a route after a trip, sends a route or asks for routes gets an anonymous guest pass first
+   (POST /api/guest: no name, nothing typed). The app still treats them as not signed in (S.me stays null) and only
+   notes that the pass exists (S.guest), so "Delete my data" can delete what it sent. Logging in or creating an account
+   later joins the guest's votes to the account (the server does it).
 
    Here: who is signed in (setMe, onAccountChange), creating an account and logging in with a passkey (passkey.js
    translates for the browser), the log-in panel used by both the intro and the sign-in sheet, the sign-in sheet
@@ -23,7 +27,7 @@ import {
 } from './passkey.js';
 import { asMe } from './profile.js';
 import { invalidate } from './render.js';
-import { S } from './state.js';
+import { S, storage } from './state.js';
 
 /** @typedef {import('./state.js').Me} Me */
 /** @typedef {import('../shared/html.js').SafeHTML} SafeHTML */
@@ -33,15 +37,32 @@ import { S } from './state.js';
 /** @type {Array<(me: Me | null) => void>} */
 const listeners = [];
 
+/** The key of the phone's note that this phone has a guest pass (state.js storage: "hn-guestPass"). */
+const GUEST_NOTE = 'guestPass';
+/** The server said who is on this phone (GET /api/me answered). False while it could not be asked. */
+let known = false;
+
+/** Has this phone had a guest pass that may still hold votes, routes or asks? */
+export const guestPassNoted = () => S.guest || storage.get(GUEST_NOTE, /** @type {unknown} */ (false)) === true;
+
 /** Call `fn` whenever the signed-in rider changes (sign in, sign out, profile change), and once at start-up. */
 export function onAccountChange(/** @type {(me: Me | null) => void} */ fn) {
   listeners.push(fn);
 }
 
-/** Set the signed-in rider and tell everyone who listens. */
+/**
+ * Set the signed-in rider and tell everyone who listens. A guest pass is not a signed-in rider: S.me stays null and
+ * S.guest says the pass exists.
+ */
 export function setMe(/** @type {Me | null} */ me) {
-  S.me = me;
-  for (const fn of listeners) fn(me);
+  const guest = !!me && me.role === 'guest';
+  S.guest = guest;
+  S.me = guest ? null : me;
+  // the phone's note that a guest pass exists (made or seen): Delete my data deletes what it sent even when the
+  // server could not be asked at start. A rider's account took the guest's votes over: no guest pass is left.
+  if (guest) storage.set(GUEST_NOTE, true);
+  else if (me) storage.remove(GUEST_NOTE);
+  for (const fn of listeners) fn(S.me);
   invalidate();
 }
 
@@ -60,9 +81,118 @@ async function call(path, options) {
   try {
     return await api(path, options);
   } catch (err) {
-    if (err instanceof ApiError && err.status === 401 && S.me) setMe(null);
+    if (err instanceof ApiError && err.status === 401 && (S.me || S.guest)) setMe(null);
     throw err;
   }
+}
+
+/**
+ * Make sure the server knows who sends: a signed-in rider, or else an anonymous guest pass, made now without asking
+ * (POST /api/guest). Only called when the rider taps something that sends (Good/Bad, Send, Ask), which is their choice.
+ * @throws {ApiError} with words for the rider (no signal, too many guest passes from here today)
+ */
+export async function ensureSender() {
+  if (S.me || S.guest) return;
+  const me = asMe((await api('guest', { method: 'POST', body: {} })).me);
+  // a phone that already had a session gets it back: maybe a rider after all
+  setMe(me || { name: 'Guest', since: '', role: 'guest', backup: false, votes: 0, agreed: 0, level: 'new' });
+}
+
+/**
+ * Send something for the rider or guest: with a guest pass made first if needed, and made again once if the server
+ * says the session has ended (a guest pass or a log-in that expired).
+ * @param {string} path
+ * @param {Parameters<typeof api>[1]} [options]
+ * @param {{ onLoggedOut?: () => void }} [after] onLoggedOut: a signed-in rider's session had ended, so it was sent
+ *   with a guest pass
+ */
+export async function sendAsRider(path, options, { onLoggedOut } = {}) {
+  await ensureSender();
+  const wasRider = !!S.me;
+  try {
+    return await api(path, options);
+  } catch (err) {
+    if (!(err instanceof ApiError && err.status === 401)) throw err;
+    setMe(null);
+    await ensureSender();
+    const answer = await api(path, options);
+    // a rider whose log-in ran out: it was sent with a guest pass instead, which weighs less (they are told)
+    if (wasRider && !S.me && onLoggedOut) onLoggedOut();
+    return answer;
+  }
+}
+
+/** Who is on this phone, asked again when the server could not be asked at start. Throws ApiError (no signal). */
+async function askWho() {
+  if (known) return;
+  const me = asMe((await api('me', { timeout: 8000 })).me);
+  known = true;
+  if (!me) storage.remove(GUEST_NOTE); // no session: a guest pass that ended cannot be reached any more
+  setMe(me);
+}
+
+/** The guest pass and what it sent are gone from Hamba nami (or had already gone). */
+function guestPassGone() {
+  storage.remove(GUEST_NOTE);
+  if (S.guest) setMe(null);
+}
+
+/**
+ * Hamba nami could not be reached to delete what a guest pass sent: ask before deleting on this phone only, and say
+ * that the copy on Hamba nami stays until next time (the phone keeps its note, so the next Delete my data tries again).
+ * @param {string} why
+ * @param {boolean} sure the phone knows it has a guest pass (else one may exist)
+ * @returns {Promise<'phone' | 'cancel'>}
+ */
+async function offerPhoneOnly(why, sure) {
+  const answer = await openDialog({
+    title: 'Could not reach Hamba nami',
+    body: html`<p>${why}</p>
+      <p>
+        ${sure ? 'The route votes, taxi routes and asks for routes you sent without an account' : 'Anything you sent without an account (route votes, taxi routes, asks for routes)'}
+        stay on Hamba nami until you delete your data again with internet.
+      </p>`,
+    buttons: [
+      { label: 'Delete on this phone only', value: 'phone' },
+      { label: 'Cancel', value: 'cancel', primary: true },
+    ],
+  });
+  return answer === 'phone' ? 'phone' : 'cancel';
+}
+
+/**
+ * "Delete my data on this phone" without an account: delete everything a guest pass sent (DELETE /api/me) first.
+ * The phone's note (hn-guestPass) says a pass exists even when the server could not be asked at start; then the
+ * phone asks again who it is (never deleting a rider's account: that has its own Delete my account).
+ * @returns {Promise<'done' | 'phone' | 'cancel'>} done: deleted on Hamba nami (or nothing there); phone: the rider
+ *   chose to delete on this phone only; cancel: nothing deleted
+ */
+export async function deleteGuestPass() {
+  if (S.me) return 'done';
+  const noted = guestPassNoted();
+  if (!S.guest && (noted || !known)) {
+    try {
+      await askWho();
+    } catch (err) {
+      const why = err instanceof ApiError ? err.message : 'Something went wrong. Try again later.';
+      return offerPhoneOnly(why, noted);
+    }
+  }
+  if (S.me) return 'done'; // a rider after all: their account is kept
+  if (!S.guest) {
+    storage.remove(GUEST_NOTE);
+    return 'done';
+  }
+  try {
+    await api('me', { method: 'DELETE' });
+  } catch (err) {
+    // 401: the pass had already ended, and the server deleted it with everything it sent
+    if (!(err instanceof ApiError && err.status === 401)) {
+      return offerPhoneOnly(err instanceof ApiError ? err.message : 'Something went wrong. Try again later.', true);
+    }
+  }
+  guestPassGone();
+  return 'done';
 }
 
 /** The `me` of a server answer, or an error in words when it cannot be read. @param {unknown} answer */
@@ -78,6 +208,8 @@ export async function startAccount() {
   let me = null;
   try {
     me = asMe((await api('me', { timeout: 8000 })).me);
+    known = true;
+    if (!me) storage.remove(GUEST_NOTE); // no session on this phone: no guest pass to reach
   } catch (err) {
     // no signal on start: look again once the phone is back online, so a signed-in rider is not left a guest
     if (err instanceof ApiError && err.status === 0) addEventListener('online', startAccount, { once: true });
@@ -453,8 +585,9 @@ async function deleteAccount() {
   await openDialog({
     title: 'Your account is deleted',
     body: html`<p>
-        We deleted your nickname, your passkey's public key, ${votes ? html`${votes}, ` : nothing}the ways you
-        suggested and the trips backed up to your account. Hamba nami keeps nothing else about your account.
+        We deleted your nickname, your passkey's public key, ${votes ? html`${votes}, ` : nothing}the ways and taxi
+        routes you sent, where you asked for routes, and the trips backed up to your account. Hamba nami keeps nothing
+        else about your account.
       </p>
       <p class="fine">
         Your phone may still keep the passkey itself. You can remove it in your phone's settings, under passwords or

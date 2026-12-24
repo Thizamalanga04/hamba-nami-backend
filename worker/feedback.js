@@ -7,7 +7,7 @@
      meta:feedback       how many there are */
 import { FEEDBACK_KINDS, inBox, isLngLat, LIMITS, scrubText, SERVICE_BOX } from '../web/js/shared/community-rules.js';
 import { accountKey } from './accounts.js';
-import { deleteMany, getMany, randomId, timeKey, useOnce } from './kv.js';
+import { deleteMany, getMany, putMany, randomId, timeKey, useOnce } from './kv.js';
 import { ok, refuse } from './reply.js';
 
 /** @typedef {import('./kv.js').Storage} Storage */
@@ -133,4 +133,21 @@ export async function forgetFeedback(storage, acct) {
   if (!theirs.length) return;
   await deleteMany(storage, theirs);
   await storage.put(COUNT, notes.size - theirs.length);
+}
+
+/**
+ * A guest pass signed in to an account on the same phone: the feedback it sent becomes the account's (so "Delete my
+ * account" still deletes it).
+ * @param {Storage} storage
+ * @param {string} from the guest pass's id
+ * @param {string} to the account's id
+ */
+export async function moveFeedback(storage, from, to) {
+  /** @type {Map<string, FeedbackItem>} */
+  const notes = await storage.list({ prefix: PREFIX });
+  /** @type {Map<string, FeedbackItem>} */
+  const theirs = new Map(
+    [...notes].filter(([, item]) => item.acct === from).map(([key, item]) => [key, { ...item, acct: to }]),
+  );
+  await putMany(storage, theirs);
 }

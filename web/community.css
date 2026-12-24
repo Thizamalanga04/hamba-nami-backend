@@ -552,3 +552,421 @@ body[data-view='review'] #sheet {
 .sure-key .sure {
   margin-right: var(--sp-1);
 }
+
+/* --- rating after a trip --- */
+
+/* "How was the route?" (js/app/rate.js): a bottom sheet like the sign-in sheet, one row per taxi ridden, each with
+   two big buttons. Good is green with a thumb up, Bad red with a thumb down: colour, icon and word, never colour
+   alone. */
+dialog.rate {
+  width: 100%;
+  max-width: 520px;
+  max-height: 92vh;
+  max-height: 92dvh;
+  margin: auto auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-2);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+dialog.rate[open] {
+  animation: rise var(--t-med) var(--ease);
+}
+dialog.rate::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+@media (min-width: 700px) {
+  dialog.rate {
+    margin: auto;
+    border-radius: var(--r-xl);
+  }
+}
+.rate-in {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3) 18px calc(18px + var(--safe-b));
+}
+.rate-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.rate-top h2 {
+  margin: 2px 0 0;
+  font-size: var(--fs-xl);
+  outline: none;
+}
+.rate-ask {
+  margin: 2px 0 0;
+  font-size: var(--fs-md);
+  color: var(--mute);
+}
+.rate-when {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--mute);
+}
+.rate-when .ic {
+  color: var(--gold);
+}
+.rate-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.rate-row {
+  padding: var(--sp-3);
+  border-radius: var(--r-lg);
+  background: var(--card-2);
+}
+.rate-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 0 0 var(--sp-3);
+}
+.rate-line .lt b,
+.rate-line .lt small {
+  display: block;
+  white-space: normal;
+}
+.rate-line .lt small {
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  color: var(--mute);
+}
+.rate-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-2);
+}
+.rate-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: 56px;
+  padding: 0 var(--sp-3);
+  border: 2px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  color: var(--ink);
+  font-size: var(--fs-lg);
+  font-weight: 800;
+  transition:
+    border-color var(--t-fast),
+    background-color var(--t-fast),
+    transform var(--t-fast) var(--ease);
+}
+.rate-btn .ic {
+  font-size: 26px;
+}
+.rate-btn.good .ic {
+  color: var(--route);
+}
+.rate-btn.bad .ic {
+  color: #ff8a84;
+}
+.rate-btn:active {
+  transform: scale(0.97);
+}
+.rate-btn.good[aria-pressed='true'] {
+  border-color: var(--route);
+  background: var(--route);
+  color: var(--on-route);
+}
+.rate-btn.bad[aria-pressed='true'] {
+  border-color: var(--red-strong);
+  background: var(--red-strong);
+  color: #fff;
+}
+.rate-btn[aria-pressed='true'] .ic {
+  color: inherit;
+}
+/* chosen, but not sent yet (a moment's wait, on its way, waiting for the sign, or "Not sure"): an outline only;
+   the solid look above means the vote has been sent */
+.rate-btn.good.waiting {
+  border-color: var(--route);
+  background: var(--card);
+  color: var(--ink);
+}
+.rate-btn.bad.waiting {
+  border-color: #ff8a84;
+  background: var(--card);
+  color: var(--ink);
+}
+.rate-btn.good.waiting .ic {
+  color: var(--route);
+}
+.rate-btn.bad.waiting .ic {
+  color: #ff8a84;
+}
+.rate-why {
+  margin: var(--sp-3) 0 var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--mute);
+}
+.rate-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.rate-reasons .cc {
+  height: auto;
+  min-height: var(--tap);
+  max-width: 100%;
+  border: 1.5px solid transparent;
+  background: var(--card);
+  white-space: normal;
+  text-align: left;
+}
+.rate-reasons .cc[aria-pressed='true'] {
+  border-color: #ff8a84;
+}
+/* "Which sign was on your taxi?": asked before Good / Bad when the step offered taxis with different signs */
+.rate-line + .rate-why {
+  margin-top: 0;
+}
+.rate-signs {
+  margin-bottom: var(--sp-3);
+}
+.rate-signs .cc[aria-pressed='true'] {
+  border-color: var(--route);
+}
+.rate-signs .rate-unsure[aria-pressed='true'] {
+  border-color: var(--gold);
+}
+.rate-msg {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-md);
+  font-weight: 700;
+}
+.rate-msg:empty {
+  display: none;
+}
+.rate-msg.done {
+  color: var(--route);
+}
+.rate-msg.failed {
+  color: #ff8a84;
+}
+.rate-msg.sending {
+  color: var(--mute);
+}
+.rate-msg.pick {
+  color: var(--gold);
+}
+.btn.rate-again {
+  margin-top: var(--sp-2);
+  background: var(--card);
+}
+.rate-anon,
+.rate-more {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  color: var(--mute);
+}
+.rate-anon .ic {
+  flex: none;
+  color: var(--mute);
+}
+.rate-more {
+  flex-wrap: wrap;
+  padding: var(--sp-3);
+  border-radius: var(--r-lg);
+  background: var(--card-2);
+  color: var(--ink);
+  font-size: var(--fs-md);
+}
+.rate-more > .ic {
+  flex: none;
+  font-size: 20px;
+  color: var(--gold);
+}
+.rate-more span {
+  flex: 1 1 180px;
+}
+.rate-more .btn {
+  flex: 1 1 100%;
+}
+.rate-in > .btn-row {
+  margin-top: var(--sp-1);
+}
+
+/* a line's price in Check routes (views/review.js, fares.js) */
+.rv-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--sp-3);
+  margin: var(--sp-2) 0 0;
+}
+.rv-price small {
+  color: var(--mute);
+  font-size: var(--fs-sm);
+}
+
+/* --- add a taxi route I ride --- */
+
+/* Its own screen in the panel (js/app/views/record.js): a big Recording sign and a big Stop button, then the form. */
+#record {
+  display: none;
+}
+body[data-view='record'] #record {
+  display: block;
+}
+body[data-view='record'] #sheet {
+  max-height: 62vh;
+  max-height: 62dvh;
+}
+/* beside the map (phones turned sideways, wide screens) there is no header above it: the panel uses the full height */
+@media (min-width: 900px), (orientation: landscape) and (max-height: 520px) {
+  body[data-view='record'] #sheet {
+    top: calc(var(--safe-t) + var(--panel-gap));
+    max-height: none;
+  }
+}
+.rec-live {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: var(--sp-3) 0 var(--sp-1);
+  font: var(--display-weight) var(--fs-2xl) / 1.1 var(--font-display);
+  font-stretch: var(--display-stretch);
+  text-transform: uppercase;
+}
+.rec-dot {
+  flex: none;
+  margin-left: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--red);
+  box-shadow: 0 0 0 5px rgba(222, 56, 49, 0.3);
+  animation: rec-pulse 1.4s ease-in-out infinite;
+}
+@keyframes rec-pulse {
+  50% {
+    box-shadow: 0 0 0 9px rgba(222, 56, 49, 0.12);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rec-dot {
+    animation: none;
+  }
+}
+.rec-say {
+  margin: 0;
+  font-size: var(--fs-md);
+  line-height: 1.45;
+}
+.btn.rec-stop {
+  width: 100%;
+  min-height: 64px;
+  background: var(--red-strong);
+  color: #fff;
+  font-size: var(--fs-lg);
+}
+.rec-stop .ic {
+  font-size: 22px;
+}
+/* the Stop button never scrolls out of sight (a phone turned sideways has little room): it stays pinned at the very
+   bottom edge of the panel (past the panel's own bottom padding) on a solid strip of the panel's colour, the full
+   width of the panel, so no words scrolling under it show around its round ends */
+.rec-stop-bar {
+  position: sticky;
+  bottom: calc(-14px - var(--safe-b));
+  z-index: 1;
+  margin: var(--sp-2) calc(-1 * var(--pad)) calc(-14px - var(--safe-b));
+  padding: var(--sp-2) var(--pad) calc(14px + var(--safe-b));
+  background: var(--card);
+}
+.rec-how {
+  margin: var(--sp-2) 0;
+  padding-left: 1.4em;
+  line-height: 1.5;
+}
+.rec-prov,
+.rec-sent {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0 0;
+  font-size: var(--fs-md);
+}
+.rec-prov .ic {
+  flex: none;
+  color: var(--gold);
+}
+.rec-sent .ic {
+  flex: none;
+  font-size: 24px;
+  color: var(--route);
+}
+.rec-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+}
+.rec-form[aria-busy='true'] .rec-btns {
+  opacity: 0.6;
+}
+.rec-msg {
+  margin: var(--sp-1) 0 0;
+  font-weight: 700;
+}
+.rec-msg:empty {
+  display: none;
+}
+.rec-btns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+/* --- elsewhere in South Africa: ask for routes here (views/home.js) --- */
+.ask-btns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+.ask-btns .fine {
+  margin: 0;
+}
+.ask-said {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-weight: 700;
+  color: var(--route);
+}
+.ask-said.err {
+  color: #ff8a84;
+}
+.ask-said:empty {
+  display: none;
+}

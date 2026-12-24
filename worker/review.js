@@ -39,6 +39,8 @@ import { ok, refuse } from './reply.js';
  * @property {string} choice 'yes', 'no' or 's:<suggestion id>'
  * @property {string | null} reason why not this way (one of NO_REASONS), only with a choice that is not 'yes'
  * @property {boolean} rode the rider says they rode this taxi
+ * @property {number} [gps] the share (0..1) of the ride's GPS fixes on the line's path, as the phone worked it out
+ *   (only when the phone sent it)
  * @property {number} at ms
  * @property {-1 | 0 | 1} credit the reputation this vote has given its rider so far
  */
@@ -78,8 +80,17 @@ const suggestionIndex = id => `sugid:${id}`;
 const summaryKey = line => `sum:${line}`;
 const SUMMARY = 'sum:';
 
-/** @param {Summary} summary @returns {Review} */
-const reviewOf = ({ s, y, n, top, wy, wn }) => ({ s, y, n, top, wy, wn });
+/** @param {Summary} summary @returns {Review} (a count from before v0.17 has no g: no guests then) */
+const reviewOf = ({ s, y, n, top, wy, wn, g }) => ({ s, y, n, top, wy, wn, g: g || 0 });
+
+/**
+ * The share of GPS fixes on the line's path the phone sent, clamped to 0..1 and rounded; null when it is not a
+ * number (then it is ignored).
+ * @param {unknown} gps
+ * @returns {number | null}
+ */
+const readGps = gps =>
+  typeof gps === 'number' && Number.isFinite(gps) ? Math.round(Math.min(1, Math.max(0, gps)) * 100) / 100 : null;
 
 /**
  * The line's review as last counted, or null when nobody voted or suggested a way there.
@@ -134,7 +145,15 @@ export async function recount(storage, line, now, activity = false) {
     const weight = forSuggestion && !shown.has(forSuggestion[1]) ? 0 : weightOf(voter, now);
     return { key, vote, voter, weight, suggestion: forSuggestion ? forSuggestion[1] : null };
   });
-  const review = tally(counted.map(({ vote, weight }) => ({ choice: vote.choice, rode: vote.rode, weight })));
+  const review = tally(
+    counted.map(({ vote, voter, weight }) => ({
+      choice: vote.choice,
+      rode: vote.rode,
+      weight,
+      guest: !!voter && voter.role === 'guest',
+      gps: vote.gps,
+    })),
+  );
 
   /** @type {Record<string, number>} */
   const per = {};
@@ -191,15 +210,18 @@ async function removeVotes(storage, line, votes) {
  * @param {Storage} storage
  * @param {Account} account as just read; it must not be written again by the caller after this
  * @param {string} line
- * @param {{ choice: string, reason: string | null, rode: boolean }} vote
+ * @param {{ choice: string, reason: string | null, rode: boolean, gps?: number | null }} vote
  * @param {number} now
  */
-async function keepVote(storage, account, line, { choice, reason, rode }, now) {
+async function keepVote(storage, account, line, { choice, reason, rode, gps = null }, now) {
   const key = voteKey(line, account.id);
   /** @type {Vote | undefined} */
   const before = await storage.get(key);
   // the credit the old vote earned stays with the new one until the recount moves it
-  await storage.put(key, { choice, reason, rode, at: now, credit: before ? before.credit : 0 });
+  /** @type {Vote} */
+  const vote = { choice, reason, rode, at: now, credit: before ? before.credit : 0 };
+  if (gps !== null) vote.gps = gps;
+  await storage.put(key, vote);
   if (!account.voted.includes(line)) {
     account.voted = [...account.voted, line];
     await storage.put(accountKey(account.id), account);
@@ -210,14 +232,15 @@ async function keepVote(storage, account, line, { choice, reason, rode }, now) {
 /* ---------- what riders can do ---------- */
 
 /**
- * POST /api/votes (the line is known: community.js checked it).
+ * POST /api/votes (the line is known: community.js checked it), from a rider or a guest pass.
  * @param {Storage} storage
  * @param {Account} account
- * @param {{ line: string, choice?: unknown, reason?: unknown, rode?: unknown }} body
+ * @param {{ line: string, choice?: unknown, reason?: unknown, rode?: unknown, gps?: unknown }} body gps: the share
+ *   (0..1) of the ride's GPS fixes on the line's path (clamped; anything but a number is ignored)
  * @param {number} now
  * @returns {Promise<Reply>}
  */
-export async function castVote(storage, account, { line, choice, reason, rode }, now) {
+export async function castVote(storage, account, { line, choice, reason, rode, gps }, now) {
   if (account.blocked) return refuse(403, BLOCKED);
   if (!isChoice(choice)) return refuse(400, 'Choose yes, no, or one of the ways riders suggested.');
   let why = null;
@@ -234,7 +257,13 @@ export async function castVote(storage, account, { line, choice, reason, rode },
   }
   if (await usedUp(storage, 'vote', account.id, now)) return refuse(429, 'You voted a lot today. Try again tomorrow.');
   await countUse(storage, 'vote', account.id, now);
-  const review = await keepVote(storage, account, line, { choice, reason: why, rode: rode === true }, now);
+  const review = await keepVote(
+    storage,
+    account,
+    line,
+    { choice, reason: why, rode: rode === true, gps: readGps(gps) },
+    now,
+  );
   return ok({ review });
 }
 
@@ -347,7 +376,8 @@ export async function appReviews(storage) {
 /* ---------- the owner's tools ---------- */
 
 /**
- * GET /api/owner/reviews: every line riders voted on or suggested a way for, newest activity first.
+ * GET /api/owner/reviews: every line riders voted on or suggested a way for, newest activity first. g: how many of
+ * the riders counted voted with a guest pass (also in review.g).
  * @param {Storage} storage
  * @returns {Promise<Reply>}
  */
@@ -360,6 +390,7 @@ export async function reviewList(storage) {
       review: reviewOf(summary),
       suggestions: summary.suggestions,
       at: summary.at,
+      g: summary.g || 0,
     }))
     .sort((a, b) => b.at - a.at);
   return ok({ lines });
@@ -402,6 +433,7 @@ export async function reviewDetail(storage, line) {
           rode: vote.rode,
           at: vote.at,
           blocked: !!(voter && voter.blocked),
+          guest: !!(voter && voter.role === 'guest'),
         };
       })
       .sort((a, b) => b.at - a.at),
@@ -518,5 +550,59 @@ export async function forgetReviews(storage, account, now) {
     storage,
     account.voted.map(line => voteKey(line, account.id)),
   );
+  for (const line of lines) await recount(storage, line, now);
+}
+
+/**
+ * A guest pass signed in to an existing account on the same phone: its votes move to that account for the lines the
+ * account has no vote on (the rest are dropped), and its suggested ways become the account's. The guest pass is
+ * deleted afterwards by the caller, so the reputation its votes earned goes with it: every line touched is recounted
+ * and the moved votes earn for their new account. The guest's lists are emptied (changed in place).
+ * @param {Storage} storage
+ * @param {Account} guest
+ * @param {string} to the account's id
+ * @param {number} now
+ */
+export async function moveReviews(storage, guest, to, now) {
+  /** @type {Account | undefined} */
+  const target = await storage.get(accountKey(to));
+  if (!target) return;
+  /** @type {Map<string, unknown>} */
+  const changed = new Map();
+
+  /** @type {Map<string, string>} sugid:<id> -> line */
+  const where = await getMany(storage, guest.sugs.map(suggestionIndex));
+  for (const [key, line] of where) {
+    const id = key.slice('sugid:'.length);
+    /** @type {Suggestion | undefined} */
+    const suggestion = await storage.get(suggestionKey(line, id));
+    if (!suggestion) continue;
+    changed.set(suggestionKey(line, id), { ...suggestion, acct: to });
+    if (!target.sugs.includes(id)) target.sugs = [...target.sugs, id];
+  }
+
+  /** @type {Map<string, Vote>} */
+  const theirs = await getMany(
+    storage,
+    guest.voted.map(line => voteKey(line, guest.id)),
+  );
+  /** @type {Map<string, Vote>} */
+  const mine = await getMany(
+    storage,
+    guest.voted.map(line => voteKey(line, to)),
+  );
+  for (const line of guest.voted) {
+    const vote = theirs.get(voteKey(line, guest.id));
+    if (!vote || mine.has(voteKey(line, to))) continue;
+    changed.set(voteKey(line, to), { ...vote, credit: 0 });
+    if (!target.voted.includes(line)) target.voted = [...target.voted, line];
+  }
+  changed.set(accountKey(to), target);
+  await putMany(storage, changed);
+  await deleteMany(storage, theirs.keys());
+
+  const lines = guest.voted;
+  guest.voted = [];
+  guest.sugs = [];
   for (const line of lines) await recount(storage, line, now);
 }

@@ -35,9 +35,11 @@ export const isBusy = button => button.getAttribute('aria-disabled') === 'true';
 
 /**
  * A length for the owner, e.g. "4.2 km". (Distances only: the app never shows travel times.)
- * @param {number} metres
+ * @param {unknown} metres
+ * @returns {string} '' when there is no length to show
  */
-export const formatKm = metres => `${(metres / 1000).toFixed(1)} km`;
+export const formatKm = metres =>
+  typeof metres === 'number' && Number.isFinite(metres) && metres > 0 ? `${(metres / 1000).toFixed(1)} km` : '';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 

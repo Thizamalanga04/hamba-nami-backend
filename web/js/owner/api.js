@@ -52,6 +52,53 @@ import { FetchError, fetchJSON } from '../shared/fetch.js';
  * @property {string | null} name the rider's nickname, when they were signed in
  */
 
+/**
+ * How one province is doing (GET /api/owner/coverage).
+ * @typedef {object} ProvinceCoverage
+ * @property {number} asks riders who asked for routes there
+ * @property {number} routes taxi routes riders sent from there
+ * @property {number} published published permit routes there
+ * @property {number} confirmed lines riders confirmed
+ * @property {number} disputed lines riders say may be wrong (CHECK)
+ * @property {number} open lines with votes, not decided yet
+ */
+
+/**
+ * A route a rider recorded and sent ("Add a taxi route I ride"), as the coverage list has it (no track).
+ * @typedef {object} SentRoute
+ * @property {string} id
+ * @property {string} province a PROVINCE_NAMES code
+ * @property {string} from typed by the rider
+ * @property {string} to typed by the rider
+ * @property {string} [board] the words on the taxi's sign, if the rider typed them
+ * @property {number} length_m
+ * @property {number} created ms
+ * @property {'guest' | 'rider'} by
+ * @property {[number, number]} a the first point
+ * @property {[number, number]} b the last point
+ */
+
+/**
+ * Where routes are confirmed, disputed, missing or asked for (GET /api/owner/coverage).
+ * @typedef {object} Coverage
+ * @property {Record<string, ProvinceCoverage>} provinces by province code
+ * @property {Array<{ c: [number, number], province: string, asks: number }>} cells the ~5 km areas riders asked
+ *   for routes in, most asked first
+ * @property {SentRoute[]} routes newest first
+ */
+
+/**
+ * The price of one taxi line, for one rider, one way (GET /api/owner/fares). Owner-only: riders get only confirmed
+ * prices, without the association or the note.
+ * @typedef {object} Fare
+ * @property {string} line the line's id
+ * @property {number | null} cents e.g. 1850 for R 18.50; null: no price typed yet
+ * @property {boolean} confirmed the owner checked it with the taxi association (only then do riders see it)
+ * @property {string} association the association that said so ('' when not typed)
+ * @property {string} note the owner's own note ('' when none)
+ * @property {number} [updated] when it was last saved (ms)
+ */
+
 /* Saved as a plain string under this name (not through shared/storage.js, which stores JSON),
    so a key the owner already saved with an earlier version of this page still works. */
 const SAVED_KEY = 'hn-owner-key';
@@ -302,6 +349,95 @@ export const resetVotes = lineId =>
 export const blockRider = (acct, blocked) =>
   ownerRequest(`owner/accounts/${encodeURIComponent(acct)}/block`, { method: 'POST', body: { blocked } });
 
+/** @returns {Promise<Coverage>} */
+export async function coverage() {
+  const body = await ownerRequest('owner/coverage');
+  return {
+    provinces: body?.provinces && typeof body.provinces === 'object' ? body.provinces : {},
+    cells: Array.isArray(body?.cells) ? body.cells : [],
+    routes: Array.isArray(body?.routes) ? body.routes : [],
+  };
+}
+
+/**
+ * One route a rider sent, with its track.
+ * @param {string} id
+ * @returns {Promise<SentRoute & { pts: [number, number][] }>}
+ */
+export async function route(id) {
+  const body = await ownerRequest(`owner/routes/${encodeURIComponent(id)}`);
+  const sent = body?.route;
+  if (!sent || !Array.isArray(sent.pts)) {
+    const error = 'The server sent no track for that route.';
+    throw new FetchError(error, 502, { error });
+  }
+  return sent;
+}
+
+/**
+ * Delete a route a rider sent, for good.
+ * @param {string} id
+ */
+export const deleteRoute = id => ownerRequest(`owner/routes/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+/**
+ * One fare as the server sent it, made safe to use (anything odd becomes "nothing typed").
+ * @param {any} raw
+ * @param {string} [line] the line, when the server keyed the fares by line
+ * @returns {Fare | null}
+ */
+function fareOf(raw, line = raw?.line) {
+  if (!raw || typeof raw !== 'object' || typeof line !== 'string' || !line) return null;
+  const cents = Number.isInteger(raw.cents) && raw.cents > 0 ? raw.cents : null;
+  return {
+    line,
+    cents,
+    confirmed: raw.confirmed === true && cents !== null,
+    association: typeof raw.association === 'string' ? raw.association : '',
+    note: typeof raw.note === 'string' ? raw.note : '',
+    updated: Number.isFinite(raw.updated) ? raw.updated : undefined,
+  };
+}
+
+/**
+ * Every price the owner typed, confirmed or not, by line (GET /api/owner/fares).
+ * @returns {Promise<Map<string, Fare>>}
+ */
+export async function fares() {
+  const body = await ownerRequest('owner/fares');
+  const list = body?.fares;
+  /** @type {Map<string, Fare>} */
+  const byLine = new Map();
+  // a list of fares, or an object keyed by line: both are read
+  const entries = Array.isArray(list)
+    ? list.map(raw => fareOf(raw))
+    : list && typeof list === 'object'
+      ? Object.entries(list).map(([line, raw]) => fareOf(raw, line))
+      : [];
+  for (const fare of entries) if (fare) byLine.set(fare.line, fare);
+  return byLine;
+}
+
+/**
+ * Save the price of a line (a placeholder, or confirmed with the association).
+ * @param {string} line the line's id
+ * @param {{ cents: number | null, confirmed: boolean, association: string, note: string }} body
+ * @returns {Promise<Fare>} what the server kept
+ */
+export async function saveFare(line, body) {
+  const answer = await ownerRequest(`owner/fares/${encodeURIComponent(line)}`, {
+    method: 'PUT',
+    body: { line, ...body },
+  });
+  return fareOf(answer?.fare, line) ?? { line, ...body, updated: Date.now() };
+}
+
+/**
+ * Remove the price of a line: riders see "Price: coming soon" again.
+ * @param {string} line
+ */
+export const clearFare = line => ownerRequest(`owner/fares/${encodeURIComponent(line)}`, { method: 'DELETE' });
+
 /** @returns {Promise<FeedbackItem[]>} newest first */
 export async function listFeedback() {
   const body = await ownerRequest('owner/feedback');
@@ -316,6 +452,15 @@ export const deleteFeedback = id => ownerRequest(`owner/feedback/${encodeURIComp
  * @param {unknown} error
  */
 export const isNotLiveSite = error => error instanceof FetchError && NOT_LIVE.has(error.status);
+
+/**
+ * Did our server say the thing asked for is not there (any more)? A 404 with the server's own words, on a page that
+ * already loaded the list it came from (the local test server's 404 means "no API here": callers ask this only
+ * once their list loaded from the live server).
+ * @param {unknown} error
+ */
+export const isGone = error =>
+  error instanceof FetchError && error.status === 404 && typeof error.body?.error === 'string';
 
 /**
  * One plain sentence for why a server call failed.

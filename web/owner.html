@@ -321,6 +321,19 @@
           stroke-linejoin="round"
         />
       </symbol>
+      <symbol id="i-coin" viewBox="0 0 24 24">
+        <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2.5" y="6" width="19" height="12" rx="2" />
+          <circle cx="12" cy="12" r="2.6" />
+          <path d="M6 9.5v5M18 9.5v5" />
+        </g>
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <circle cx="10.5" cy="10.5" r="6" />
+          <path d="M15 15l5 5" />
+        </g>
+      </symbol>
       <symbol id="i-type" viewBox="0 0 24 24">
         <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="6" width="18" height="12" rx="2" />
@@ -370,6 +383,12 @@
               </a>
             </li>
             <li>
+              <a href="#coverage" class="nav-item" data-nav="coverage">
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-map"></use></svg
+                ><span class="nav-label">Coverage</span>
+              </a>
+            </li>
+            <li>
               <a href="#scan" class="nav-item" data-nav="scan">
                 <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-camera"></use></svg
                 ><span class="nav-label">Scan a permit</span>
@@ -379,6 +398,12 @@
               <a href="#routes" class="nav-item" data-nav="routes">
                 <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-road"></use></svg
                 ><span class="nav-label">Published routes</span><span class="nav-count" data-count="routes"></span>
+              </a>
+            </li>
+            <li>
+              <a href="#prices" class="nav-item" data-nav="prices">
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-coin"></use></svg
+                ><span class="nav-label">Prices</span>
               </a>
             </li>
             <li>
@@ -480,7 +505,84 @@
                 <span class="stat-note" id="statFeedbackNote">Loading…</span>
               </a>
             </li>
+            <li>
+              <a href="#coverage" class="stat" data-stat="coverage">
+                <span class="stat-top">
+                  <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-map"></use></svg>
+                  <span class="num stat-num" id="statCoverage">…</span>
+                </span>
+                <span class="stat-label" id="statCoverageLabel">Coverage</span>
+                <span class="stat-note" id="statCoverageNote">Loading…</span>
+              </a>
+            </li>
+            <li>
+              <a href="#prices" class="stat" data-stat="prices">
+                <span class="stat-top">
+                  <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-coin"></use></svg>
+                  <span class="num stat-num" id="statPrices">…</span>
+                </span>
+                <span class="stat-label">Prices confirmed</span>
+                <span class="stat-note" id="statPricesNote">Loading…</span>
+              </a>
+            </li>
           </ul>
+        </section>
+
+        <!-- ======================= Coverage ======================= -->
+        <section id="v-coverage" class="view" aria-labelledby="h-coverage" hidden>
+          <header class="view-head">
+            <div class="view-head-row">
+              <div>
+                <p class="eyebrow">All of South Africa</p>
+                <h1 id="h-coverage" tabindex="-1">Coverage</h1>
+              </div>
+              <button id="coverageRefresh" type="button" class="btn ghost small icon-only" hidden>
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-update"></use></svg
+                ><span class="sr-only">Load the coverage again</span>
+              </button>
+            </div>
+            <p class="lede">
+              Where taxi routes are confirmed, need a check, are missing, or riders ask for them. Riders send these from
+              the app.
+            </p>
+          </header>
+          <div class="access-slot"></div>
+          <div class="load-msg">
+            <p id="coverageMsg" class="msg info" role="status">Coverage shows here once this page has owner access.</p>
+            <!-- shown when the coverage could not load: does what the refresh button at the top does -->
+            <button id="coverageRetry" type="button" class="btn ghost small" hidden>
+              <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-update"></use></svg>Try again
+            </button>
+          </div>
+
+          <div id="covBody" hidden>
+            <h2 id="h-cov-provinces" class="cov-title">By province</h2>
+            <div id="covProvinces"></div>
+
+            <h2 id="h-cov-cells" class="cov-title">Most asked areas</h2>
+            <p class="fine cov-lede">Riders send only a rough area, about 5 km across, never where they are.</p>
+            <ul id="covCells" class="cov-cells" aria-labelledby="h-cov-cells"></ul>
+
+            <h2 id="h-cov-routes" class="cov-title" tabindex="-1">Routes sent by riders</h2>
+            <p class="fine cov-lede">Taxi routes riders recorded on a ride and sent, newest first.</p>
+            <div class="cov-filter">
+              <label for="covProvince">Province</label>
+              <select id="covProvince">
+                <option value="">All provinces</option>
+              </select>
+            </div>
+            <div class="split">
+              <div class="split-list">
+                <ul id="covRoutes" class="rv-list" aria-labelledby="h-cov-routes"></ul>
+                <p id="covRoutesMsg" class="msg" role="status"></p>
+              </div>
+              <div id="covPane" class="rv-pane" hidden>
+                <div id="slot-coverage" class="map-slot"></div>
+                <div id="covRoute" class="rv-detail"></div>
+                <p id="covRouteMsg" class="msg" role="status"></p>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- ======================= Scan a permit ======================= -->
@@ -960,6 +1062,70 @@
           </div>
         </section>
 
+        <!-- ======================= Prices ======================= -->
+        <section id="v-prices" class="view" aria-labelledby="h-prices" hidden>
+          <header class="view-head">
+            <div class="view-head-row">
+              <div>
+                <p class="eyebrow">Price per ride</p>
+                <h1 id="h-prices" tabindex="-1">Prices</h1>
+              </div>
+              <button id="pricesRefresh" type="button" class="btn ghost small icon-only" hidden>
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-update"></use></svg
+                ><span class="sr-only">Load the prices again</span>
+              </button>
+            </div>
+            <p class="lede">
+              Type what a rider pays for each taxi line. Tick “Confirmed with the association” once the association told
+              you the price.
+            </p>
+          </header>
+          <div class="access-slot"></div>
+          <p class="note price-rule">
+            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-info"></use></svg
+            ><span
+              ><b>Riders see only confirmed prices.</b> Until you confirm a price, riders see “Price: coming
+              soon”.</span
+            >
+          </p>
+          <div class="load-msg">
+            <p id="pricesMsg" class="msg info" role="status">Prices show here once this page has owner access.</p>
+            <!-- shown when the prices could not load: does what the refresh button at the top does -->
+            <button id="pricesRetry" type="button" class="btn ghost small" hidden>
+              <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-update"></use></svg>Try again
+            </button>
+          </div>
+
+          <div id="pricesBody" hidden>
+            <p id="priceCounts" class="price-counts"></p>
+            <p class="fine price-how">
+              <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-edit"></use></svg
+              ><span>Tap a line to type its price.</span>
+            </p>
+            <div class="price-tools">
+              <div class="price-search">
+                <label for="priceSearch">Search</label>
+                <input
+                  id="priceSearch"
+                  type="search"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="Place or road"
+                />
+              </div>
+              <div class="price-filter">
+                <label for="priceFilter">Show</label>
+                <select id="priceFilter">
+                  <option value="">All lines</option>
+                </select>
+              </div>
+            </div>
+            <p id="priceShown" class="fine price-shown" role="status"></p>
+            <ul id="priceList" class="price-list" aria-labelledby="h-prices"></ul>
+            <datalist id="priceAssociations"></datalist>
+          </div>
+        </section>
+
         <!-- ======================= Rider reviews ======================= -->
         <section id="v-reviews" class="view" aria-labelledby="h-reviews" hidden>
           <header class="view-head">
@@ -1025,8 +1191,8 @@
             <p class="eyebrow">Who can use this page</p>
             <h1 id="h-access" tabindex="-1">Owner access</h1>
             <p class="lede">
-              Publishing, rider reviews and feedback need the owner key, or your own passkey once it is linked. Riders
-              never see this page.
+              Publishing, Prices, Coverage, rider reviews and feedback need the owner key, or your own passkey once it
+              is linked. Riders never see this page.
             </p>
           </header>
           <div class="access-slot" id="accessHome">
@@ -1039,7 +1205,7 @@
                 <h2 id="h-key" tabindex="-1">Owner key</h2>
               </div>
               <p id="accessIntro" class="fine">
-                Type the owner key to publish routes and to read rider reviews and feedback.
+                Type the owner key to publish routes, set prices, and see coverage, rider reviews and feedback.
               </p>
               <p id="accountNote" class="signed-in" hidden>
                 <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-shield"></use></svg

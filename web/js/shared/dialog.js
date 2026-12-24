@@ -10,6 +10,8 @@ import { html, setHTML } from './html.js';
  * @property {string} label
  * @property {string} value what the dialog resolves with when this button is pressed
  * @property {boolean} [primary] the main action (solid style, focused first)
+ * @property {boolean} [danger] it deletes, clears or takes something down: the red danger style instead of green
+ *   (it is still focused first when also primary)
  */
 
 /**
@@ -97,7 +99,11 @@ export function openDialog({ title, body, buttons }) {
     btns,
     html`${buttons.map(
       b =>
-        html`<button class="btn ${b.primary ? 'solid' : 'ghost'}" value="${b.value}" ${b.primary ? html`autofocus` : ''}>
+        html`<button
+          class="btn ${b.danger ? 'danger' : b.primary ? 'solid' : 'ghost'}"
+          value="${b.value}"
+          ${b.primary ? html`autofocus` : ''}
+        >
           ${b.label}
         </button>`,
     )}`,

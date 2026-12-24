@@ -1,11 +1,16 @@
 /* Home: "Where to?", your saved places, your trips, where you are, the trip you probably take now ("Going to
-   Warwick?", else "Heading to work?") and the taxis you can walk to. */
-import { dist } from '../../geo.js';
+   Warwick?", else "Heading to work?") and the taxis you can walk to. Elsewhere in South Africa: "Hamba nami does not
+   know the taxi routes here yet", with Ask for routes here (only a ~5 km area is sent) and Add a taxi route I ride. */
+import { dist, inBox } from '../../geo.js';
 import { nearby, plan as planRoutes } from '../../planner.js';
+import { say } from '../../shared/announce.js';
+import { cellOf, SERVICE_BOX } from '../../shared/community-rules.js';
 import { $ } from '../../shared/dom.js';
+import { PROVINCE_NAMES, provinceAt } from '../../shared/provinces.js';
 import { html, icon, nothing, setHTML } from '../../shared/html.js';
 import { hideToast, isToastShown, toast } from '../../shared/toast.js';
 import { chooseDestination, openPick, openSearch } from '../actions.js';
+import { sendAsRider } from '../account.js';
 import { fitTo } from '../camera.js';
 import { DISTANCE } from '../config.js';
 import { startGPS } from '../gps.js';
@@ -14,6 +19,8 @@ import { lineById, origin, routeStatus } from '../planning.js';
 import { invalidate, onRender, registerView } from '../render.js';
 import { S, storage } from '../state.js';
 import { introShowing } from '../intro.js';
+import { ADD_ROUTE } from './record.js';
+import { wordsFor } from './review.js';
 import { leastSureLine, statusBadge, statusTag } from '../status.js';
 import { summary, shortName } from '../trip.js';
 import { homeTrips, likelyTrip, planTrip, renderTripsRow, tripName } from '../tripsui.js';
@@ -126,8 +133,97 @@ function renderChips() {
   );
 }
 
+/* ---------- elsewhere in South Africa: ask for routes here ---------- */
+
+/** The province the rider is in when that is in South Africa but outside the area Hamba nami covers, else ''. */
+function elsewhereInSA() {
+  if (S.gps !== 'outside' || !S.here || inBox(S.here.p, SERVICE_BOX)) return '';
+  return provinceAt(S.here.p) || '';
+}
+
+/**
+ * The ask card's state, for one ~5 km cell only (cell: its "lng,lat"): words after asking (or while sending), and
+ * whether they are an error. When the rider moves into another cell the card starts fresh.
+ */
+const ask = { cell: '', sending: false, said: '', err: false };
+
+/** The ~5 km cells this phone asked for already, as "lng,lat" (kept on the phone; Delete my data clears them). */
+const askedCells = () => /** @type {string[]} */ (storage.get('asked', [], Array.isArray));
+
+const SOONER = 'The more riders ask, the sooner routes come here.';
+const ASKED = `Asked. ${SOONER}`;
+const ASKED_BEFORE = `You asked for this area already. ${SOONER}`;
+
+/** The card follows the cell the rider is in now: "Asked" only for a cell this phone asked for. */
+function askFor(/** @type {string} */ cell) {
+  if (ask.cell === cell) return;
+  Object.assign(ask, { cell, sending: false, said: askedCells().includes(cell) ? ASKED : '', err: false });
+}
+
+/** Note on the phone that this cell was asked for. @param {string} key */
+const noteAsked = key => storage.set('asked', [key, ...askedCells().filter(k => k !== key)].slice(0, 50));
+
+/** "Ask for routes here": sends only the middle of the ~5 km cell the rider is in (POST /api/asks). */
+async function askForRoutes() {
+  if (!S.here) return;
+  const cell = cellOf(S.here.p);
+  const key = cell.join(',');
+  askFor(key);
+  if (ask.sending) return;
+  if (askedCells().includes(key)) {
+    Object.assign(ask, { said: ASKED_BEFORE, err: false });
+    say(ask.said);
+    invalidate();
+    return;
+  }
+  Object.assign(ask, { sending: true, said: 'Sending…', err: false });
+  invalidate();
+  /** @type {{ said: string, err: boolean }} */
+  let result;
+  try {
+    const answer = await sendAsRider('asks', { method: 'POST', body: { p: cell } });
+    noteAsked(key);
+    // the server counts one ask per rider per area: it says so when this one was asked for before
+    result = { said: answer && answer.already === true ? ASKED_BEFORE : ASKED, err: false };
+  } catch (err) {
+    result = { said: wordsFor(err), err: true };
+  }
+  if (ask.cell !== key) return; // the rider moved on to another area meanwhile: that card starts fresh
+  Object.assign(ask, result, { sending: false });
+  say(ask.said);
+  invalidate();
+}
+
+/** The card for a rider elsewhere in South Africa. @param {string} province its code */
+function renderElsewhereCard(province) {
+  const name = /** @type {Record<string, string>} */ (PROVINCE_NAMES)[province] || '';
+  setHTML(
+    $('locCard'),
+    html`<h2 class="card-title">Hamba nami does not know the taxi routes here yet</h2>
+      <p>Hamba nami started in Durban${name ? html`. You are in <b>${name}</b>` : ''}. Help bring the taxi routes here.</p>
+      <div class="ask-btns">
+        <button type="button" class="btn solid" id="ask-here" data-action="ask-routes" aria-describedby="ask-what">
+          ${icon('pin')}Ask for routes here
+        </button>
+        <p class="fine" id="ask-what">Sends only a rough area, about 5 km.</p>
+        <p class="ask-said ${ask.err ? 'err' : ''}">
+          ${ask.said && !ask.sending ? icon(ask.err ? 'report' : 'check') : nothing}${ask.said}
+        </p>
+        <button type="button" class="btn ghost" id="ask-add" data-action="add-route">${icon('record')}${ADD_ROUTE}</button>
+      </div>`,
+  );
+}
+
 function renderLocationCard() {
   const card = $('locCard');
+  const province = elsewhereInSA();
+  card.classList.toggle('ask-card', !!province);
+  if (province && S.here) {
+    askFor(cellOf(S.here.p).join(','));
+    card.hidden = false;
+    renderElsewhereCard(province);
+    return;
+  }
   const msg = S.gps === 'on' ? null : LOCATION_CARD[S.gps];
   card.hidden = !msg;
   if (!msg) return;
@@ -336,6 +432,9 @@ registerView('home', () => {
 
 /** Taps on the home screen. */
 export const homeActions = {
+  'ask-routes'() {
+    askForRoutes();
+  },
   saved(/** @type {DOMStringMap} */ d) {
     const key = d.key === 'work' ? 'work' : 'home';
     if (S.saved[key]) chooseDestination(S.saved[key]);

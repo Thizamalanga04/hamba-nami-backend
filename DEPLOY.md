@@ -92,9 +92,27 @@ Cloudflare link as it is: there is nothing to switch on.
   (accounts less than a day old count half, so a few fresh accounts cannot decide alone), the line shows **CONFIRMED BY RIDERS**, or **CHECK** when they say it is
   wrong. Riders who agree with others earn a level (helper, trusted, expert) and their votes count a little more,
   like a referee whose calls were right before. Your own vote counts 4.
-- Guests (no account) can use everything else, send feedback, and keep their trips on their own phone.
+- Guests (no account) can use everything else, send feedback, and keep their trips on their own phone. Since v0.17
+  they can also rate a route after a trip (Good / Bad for each taxi) with an anonymous **guest pass**: a random
+  number kept in a cookie, no name, nothing about the phone. A guest vote counts half, and guest votes alone never
+  make a line CONFIRMED or CHECK, like a suggestion box that needs a member's signature too. A guest pass nobody
+  has used for about a year is deleted with everything it sent. Making an account later keeps the guest's votes.
+- After a trip the app also sends one number per taxi: how much of the ride the phone was on the line (0 to 1), never
+  the track itself. A vote from a phone that really stayed on the line counts a little more.
 - Passkeys need the address to stay the same: if the app ever moves to another domain, riders make new passkeys.
   Old phones without passkeys use the app as guests.
+
+## Coverage and prices (owner page, nothing to set up)
+- **Coverage** shows where riders want Hamba nami next, by province: their **asks** (a rider outside the known area
+  taps "Ask for routes here"; only a square of about 5 km is sent, like a postcode, never the exact spot), the taxi
+  routes riders **recorded and sent** ("Add a taxi route I ride", anywhere in South Africa), and your permit routes.
+  Provinces where riders are waiting come first. Open a rider's route to see it, **Download GPX** to keep it (any
+  map app opens it) or delete it. A rider's route is a lead, not a published line: to publish it, check it against
+  a permit as usual.
+- **Prices**: type a price per taxi line while you confirm it with the association. Until you tick **Confirmed with
+  the association**, it is a placeholder only you see, and riders see "Price: coming soon". A confirmed price shows
+  on the rider's route, in Go mode and in Check routes. When **Update route** replaces a line, its price moves to the
+  new line; taking a line down removes its price.
 
 ## Why it costs R0
 - Cloudflare's free plan serves static files without a request limit. The only server code is `worker/` (entry

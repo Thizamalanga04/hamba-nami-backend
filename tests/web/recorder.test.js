@@ -6,10 +6,14 @@ import { dist } from '../../web/js/geo.js';
 import {
   addFix,
   addReport,
+  countFix,
+  distToPath,
   finishRecording,
   isFresh,
   isRecording,
   newRecording,
+  onLineShare,
+  thinTrack,
   toGPX,
   trimEnds,
 } from '../../web/js/app/recorder.js';
@@ -118,4 +122,54 @@ test('only stored recordings are accepted from storage', () => {
   for (const bad of [null, 'x', {}, { lineName: 'a', started: 'b', pts: 'no', reports: [] }]) {
     assert.ok(!isRecording(bad), JSON.stringify(bad));
   }
+});
+
+/* ---------- the rating after a trip: how much of the ride was on the taxi line ---------- */
+
+/** A taxi line running north from Woodlands, about 2 km. */
+const LINE = [
+  [30.9575, -29.9235],
+  [30.9575, -29.914],
+  [30.9575, -29.905],
+];
+const east = m => m / (111320 * Math.cos((29.91 * Math.PI) / 180));
+
+test('distance to a path: along it 0, beside it the gap, past its end the distance to the end', () => {
+  assert.ok(distToPath([30.9575, -29.91], LINE) < 0.5);
+  assert.ok(Math.abs(distToPath([30.9575 + east(50), -29.91], LINE) - 50) < 1);
+  assert.ok(Math.abs(distToPath([30.9575, -29.9235 - 100 / 110540], LINE) - 100) < 1);
+  assert.ok(Math.abs(distToPath([30.9575 + east(30), -29.92], [[30.9575, -29.92]]) - 30) < 1); // one point
+});
+
+test('the share of fixes on the line: within 80 m counts, bad fixes are not counted, too few says nothing', () => {
+  const step = {};
+  const fix = (dx, accuracy = 10) =>
+    countFix(step, { longitude: 30.9575 + east(dx), latitude: -29.91, accuracy }, LINE);
+  fix(0);
+  fix(40);
+  fix(79);
+  assert.equal(onLineShare(step), undefined, 'three fixes are too few to say');
+  fix(200); // a different road
+  fix(0, 500); // too rough to count
+  assert.equal(onLineShare(step), undefined);
+  fix(10);
+  assert.deepEqual(step, { fixes: 5, onLine: 4 });
+  assert.equal(onLineShare(step), 0.8);
+  const off = {};
+  for (let i = 0; i < 6; i++) countFix(off, { longitude: 30.9575 + east(300), latitude: -29.91, accuracy: 10 }, LINE);
+  assert.equal(onLineShare(off), 0);
+  // only a count is kept: no place
+  assert.deepEqual(Object.keys(off), ['fixes']);
+});
+
+test('a long ride is thinned to at most the points the server takes, keeping its first and last point', () => {
+  const pts = Array.from({ length: 4001 }, (_, i) => [i, i]);
+  const thin = thinTrack(pts, 1500);
+  assert.equal(thin.length, 1500);
+  assert.deepEqual(thin[0], [0, 0]);
+  assert.deepEqual(thin[1499], [4000, 4000]);
+  for (let i = 1; i < thin.length; i++) assert.ok(thin[i][0] > thin[i - 1][0]);
+  const short = [[1, 1]];
+  assert.notEqual(thinTrack(short, 5), short);
+  assert.deepEqual(thinTrack(short, 5), short);
 });

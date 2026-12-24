@@ -2,16 +2,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ASK_CELL_DEG,
+  cellOf,
+  checkAsk,
+  checkFare,
   checkName,
+  checkNewRoute,
   checkPlace,
   checkTrack,
   checkTrip,
   checkTripsBody,
   creditFor,
+  FARE_CENTS,
+  formatRand,
   isChoice,
   levelOf,
+  LIMITS,
   mayPublish,
+  NO_REASONS,
   REVIEW,
+  ROLES,
+  SA_BOX,
   scrubText,
   tally,
   weightOf,
@@ -145,4 +156,206 @@ test('only the owner publishes permit routes today; an association only inside i
   assert.ok(mayPublish({ role: 'association', area: [30.9, -29.95, 31.05, -29.8] }, route));
   assert.ok(!mayPublish({ role: 'association', area: [30.9, -29.95, 30.98, -29.8] }, route));
   assert.ok(!mayPublish({ role: 'association' }, route));
+});
+
+/* ---------- v0.17: guests, gps, routes from anywhere in South Africa, asks ---------- */
+
+test('guest passes: a role of their own, half the weight they earned, never the new-account factor too', () => {
+  assert.ok(ROLES.includes('guest'));
+  assert.deepEqual(NO_REASONS, ['other-road', 'no-taxis', 'other-end', 'other-start']);
+  const old = NOW - 10 * DAY;
+  assert.equal(weightOf({ created: NOW - 1000, agreed: 0, disagreed: 0, role: 'guest' }, NOW), 0.5);
+  assert.equal(weightOf({ created: old, agreed: 0, disagreed: 0, role: 'guest' }, NOW), 0.5);
+  assert.equal(weightOf({ created: old, agreed: 8, disagreed: 0, role: 'guest' }, NOW), 1.5);
+  assert.equal(weightOf({ created: old, agreed: 8, disagreed: 0, role: 'guest', blocked: true }, NOW), 0);
+});
+
+const guestYes = (weight = 0.5, extra = {}) => ({ choice: 'yes', weight, guest: true, ...extra });
+const guestNo = (weight = 0.5) => ({ choice: 'no', weight, guest: true });
+
+test('guest votes alone never confirm or dispute a line; with riders they count', () => {
+  const many = Array.from({ length: 12 }, () => guestYes(4));
+  assert.equal(tally(many).s, 'open', '12 heavy guest yes votes are not riders');
+  assert.equal(tally(many).g, 12);
+  assert.equal(tally([guestYes(), guestYes(), guestYes()]).s, 'open', '3 guest yes votes never confirm');
+  assert.equal(tally([yes(), guestYes(2), guestYes(2)]).s, 'open', 'one rider is not enough');
+  const two = tally([yes(), yes(), guestYes(), guestYes()]);
+  assert.deepEqual([two.s, two.y, two.g, two.wy], ['confirmed', 4, 2, 3], '2 riders + guests can confirm');
+  assert.equal(tally([guestNo(2), guestNo(2), guestNo(2), guestNo(2)]).s, 'open', 'guests alone never dispute');
+  assert.equal(tally([no(), guestNo(2), guestNo(2)]).s, 'disputed', 'one rider and guests can dispute');
+  assert.equal(REVIEW.minSignedYes, 2);
+  assert.equal(REVIEW.minSignedNo, 1);
+});
+
+test('gps: a yes from a phone that stayed on the line for 70% of the ride weighs 1.25 times more', () => {
+  assert.equal(tally([{ ...yes(), gps: 0.7 }]).wy, 1.25);
+  assert.equal(tally([{ ...yes(), gps: 0.69 }]).wy, 1);
+  assert.equal(tally([{ ...yes(1, true), gps: 1 }]).wy, 1.88, 'rode and on the line: 1.5 x 1.25');
+  assert.equal(tally([{ ...no(), gps: 1 }]).wn, 1, 'only a yes gets the bonus');
+  assert.equal(tally([{ ...yes(), gps: null }]).wy, 1);
+  assert.equal(tally([guestYes(0.5, { gps: 0.9 })]).wy, 0.63);
+});
+
+/** A straight track east, `n` points about 48 m apart, starting at [lng, lat]. */
+const eastFrom = (lng, lat, n = 30) => Array.from({ length: n }, (_, i) => [lng + i * 0.0005, lat]);
+/** The same going west. */
+const westFrom = (lng, lat, n = 30) => Array.from({ length: n }, (_, i) => [lng - i * 0.0005, lat]);
+
+test('tracks: the box is a parameter (routes riders send may be anywhere in South Africa)', () => {
+  const joburg = eastFrom(28.03, -26.2);
+  assert.deepEqual(checkTrack(joburg), { error: 'That ride leaves the area Hamba nami covers.' });
+  const sa = checkTrack(joburg, SA_BOX);
+  assert.ok('pts' in sa);
+  // 29 steps of 0.0005 degrees of longitude at latitude -26.2: about 1.45 km (Durban's flat-Earth sum says 1.40)
+  assert.ok(Math.abs(sa.length_m - 29 * 0.0005 * 111320 * Math.cos((26.2 * Math.PI) / 180)) < 2, String(sa.length_m));
+  assert.deepEqual(checkTrack(eastFrom(-0.1, 51.5), SA_BOX), { error: 'That ride is not in South Africa.' });
+});
+
+test('a new route: a real ride in South Africa, where it starts and goes, the province from its first point', () => {
+  const pts = eastFrom(28.03, -26.2);
+  assert.deepEqual(checkNewRoute({ pts, from: '  Bara  rank ', to: 'Park Station', board: 'Town' }), {
+    pts: checkTrack(pts, SA_BOX).pts,
+    length_m: /** @type {any} */ (checkTrack(pts, SA_BOX)).length_m,
+    from: 'Bara rank',
+    to: 'Park Station',
+    board: 'Town',
+    province: 'GP',
+  });
+  assert.equal(/** @type {any} */ (checkNewRoute({ pts: eastFrom(18.42, -33.92), from: 'A', to: 'B' })).province, 'WC');
+  assert.equal(/** @type {any} */ (checkNewRoute({ pts, from: 'A', to: 'B' })).board, '', 'the sign is optional');
+  const refused = (/** @type {unknown} */ body) => /** @type {any} */ (checkNewRoute(body)).error;
+  assert.equal(refused({ pts, from: '', to: 'B' }), 'Type where the taxi starts.');
+  assert.equal(refused({ pts, from: 'A', to: '   ' }), 'Type where the taxi goes.');
+  assert.equal(refused({ pts: eastFrom(27.48, -29.31), from: 'A', to: 'B' }), 'That ride is not in South Africa.');
+  assert.equal(refused({ pts: eastFrom(-0.1, 51.5), from: 'A', to: 'B' }), 'That ride is not in South Africa.');
+  assert.equal(refused({ pts: pts.slice(0, 5), from: 'A', to: 'B' }), 'That ride is too short to show the way.');
+  assert.equal(refused(null), 'That ride is too short to show the way.');
+  const person = "Type a place, not a person's name or number.";
+  assert.equal(refused({ pts, from: 'Name Thandeka', to: 'B' }), person);
+  assert.equal(refused({ pts, from: 'A', to: 'Issued to S Zulu' }), person);
+  assert.equal(refused({ pts, from: 'A', to: 'B', board: 'Call 082 555 1234' }), person);
+  assert.equal(refused({ pts, from: 'me@example.com', to: 'B' }), person);
+  for (const place of ['Umlazi', 'Durban CBD', 'KwaMashu M Section', 'Noord Street', 'Tembisa via R21']) {
+    assert.equal(refused({ pts, from: place, to: 'B' }), undefined, place);
+  }
+});
+
+test('a new route on the coast: the province is that of the first point that has one', async () => {
+  const { provinceAt } = await import('../../web/js/shared/provinces.js');
+  // Sea Point: the ride starts on the water's edge, more than 3 km west of the shore line provinces.js knows
+  const seaPoint = eastFrom(18.335, -33.915);
+  assert.equal(provinceAt(/** @type {[number, number]} */ (seaPoint[0])), null, 'the first point has no province');
+  const sp = /** @type {any} */ (checkNewRoute({ pts: seaPoint, from: 'Sea Point', to: 'Cape Town station' }));
+  assert.equal(sp.province, 'WC');
+  assert.deepEqual(sp.pts[0], [18.335, -33.915], 'the points before the province are kept');
+  // Ballito: going west, inland, from just off the beach
+  const ballito = westFrom(31.255, -29.54);
+  assert.equal(provinceAt(/** @type {[number, number]} */ (ballito[0])), null);
+  assert.equal(/** @type {any} */ (checkNewRoute({ pts: ballito, from: 'Ballito', to: 'Stanger' })).province, 'KZN');
+  // a ride with no point in any province (out at sea) is still refused
+  assert.deepEqual(checkNewRoute({ pts: eastFrom(18.2, -33.915), from: 'A', to: 'B' }), {
+    error: 'That ride is not in South Africa.',
+  });
+});
+
+test('asks on the coast and at the borders: East London, Muizenberg, Komatipoort', () => {
+  assert.deepEqual(checkAsk({ p: [27.9116, -33.0153] }), { c: [27.925, -33.025], province: 'EC' }, 'East London');
+  assert.deepEqual(checkAsk({ p: [18.4755, -34.1075] }), { c: [18.475, -34.125], province: 'WC' }, 'Muizenberg');
+  assert.deepEqual(checkAsk({ p: [31.948, -25.433] }), { c: [31.925, -25.425], province: 'MP' }, 'Komatipoort');
+  // the cell's middle is what is kept, never the point
+  for (const p of [
+    [27.9116, -33.0153],
+    [18.4755, -34.1075],
+    [31.948, -25.433],
+  ]) {
+    const asked = /** @type {any} */ (checkAsk({ p }));
+    assert.deepEqual(Object.keys(asked).sort(), ['c', 'province']);
+    assert.notDeepEqual(asked.c, p);
+  }
+});
+
+test('asks: only the middle of a 0.05-degree cell, inside South Africa', () => {
+  assert.equal(ASK_CELL_DEG, 0.05);
+  assert.deepEqual(cellOf([28.0473, -26.2041]), [28.025, -26.225]);
+  assert.deepEqual(cellOf([28.0001, -26.2]), [28.025, -26.175], 'a point on an edge stays in the cell it starts');
+  assert.deepEqual(cellOf([28.0499, -26.1999]), [28.025, -26.175]);
+  assert.deepEqual(checkAsk({ p: [28.0473, -26.2041] }), { c: [28.025, -26.225], province: 'GP' });
+  const outside = { error: 'Asking for routes works inside South Africa.' };
+  assert.deepEqual(checkAsk({ p: [-0.1, 51.5] }), outside);
+  assert.deepEqual(checkAsk({ p: [27.48, -29.31] }), outside, 'Maseru, Lesotho');
+  assert.deepEqual(checkAsk({ p: 'here' }), outside);
+  assert.deepEqual(checkAsk(null), outside);
+  // the cell's middle is in the sea off Durban, the rider is on the beach: KwaZulu-Natal all the same
+  const beach = checkAsk({ p: [31.04, -29.86] });
+  assert.equal(/** @type {any} */ (beach).province, 'KZN');
+});
+
+test('limits for guests, routes and asks', () => {
+  assert.deepEqual(
+    [LIMITS.guestsPerClientPerDay, LIMITS.routesPerAccountPerDay, LIMITS.asksPerAccountPerDay],
+    [20, 3, 10],
+  );
+  assert.deepEqual([LIMITS.routesKept, LIMITS.cellsKept], [2000, 5000]);
+  assert.deepEqual([REVIEW.guestFactor, REVIEW.gpsAgree, REVIEW.gpsBonus], [0.5, 0.7, 1.25]);
+});
+
+test('prices: whole cents from R 1 to R 1 000, or none; confirmed only with an amount', () => {
+  assert.deepEqual(FARE_CENTS, { min: 100, max: 100000 });
+  const line = 'umlazi-to-cbd';
+  assert.deepEqual(
+    checkFare({ line, cents: 1800, confirmed: true, association: ' Umlazi  Taxi Association ', note: 'Asked <Sipho>' }),
+    { line, cents: 1800, confirmed: true, association: 'Umlazi Taxi Association', note: 'Asked Sipho' },
+  );
+  // a placeholder: not confirmed (left out = not confirmed)
+  assert.deepEqual(checkFare({ line, cents: 2000 }), {
+    line,
+    cents: 2000,
+    confirmed: false,
+    association: '',
+    note: '',
+  });
+  // no amount (null or left out): no price, the association and note may stay
+  assert.deepEqual(checkFare({ line, cents: null, note: 'Ask on Monday' }), {
+    line,
+    cents: null,
+    confirmed: false,
+    association: '',
+    note: 'Ask on Monday',
+  });
+  assert.equal(/** @type {any} */ (checkFare({ line })).cents, null);
+  // the bounds
+  assert.equal(/** @type {any} */ (checkFare({ line, cents: 100 })).cents, 100);
+  assert.equal(/** @type {any} */ (checkFare({ line, cents: 100000 })).cents, 100000);
+  const price = { error: 'Type a price from R 1 to R 1 000.' };
+  for (const cents of [99, 0, -100, 100001, 18.5, '1800', NaN, Infinity, true, [1800]]) {
+    assert.deepEqual(checkFare({ line, cents }), price, String(cents));
+  }
+  assert.deepEqual(checkFare({ line, cents: null, confirmed: true }), {
+    error: 'Type the price before you mark it confirmed.',
+  });
+  assert.deepEqual(checkFare({ line, cents: 1800, confirmed: 'yes' }), {
+    error: 'Say whether the price is confirmed.',
+  });
+  // the line
+  for (const bad of [{ cents: 1800 }, { line: 'x', cents: 1800 }, { line: '../etc', cents: 1800 }, null, 'R 18']) {
+    assert.deepEqual(checkFare(bad), { error: 'That taxi line is not known here.' });
+  }
+  // the association: an organisation, never a person or a number
+  assert.ok('error' in checkFare({ line, cents: 1800, association: 'Sipho Zulu' }));
+  assert.ok('error' in checkFare({ line, cents: 1800, association: 'Umlazi Taxi Association 082 555 1234' }));
+  // the note: owner-only, still scrubbed and short
+  const long = /** @type {any} */ (checkFare({ line, cents: 1800, note: 'x'.repeat(500) + ' 0825551234' }));
+  assert.equal(long.note.length, 120);
+  assert.doesNotMatch(/** @type {any} */ (checkFare({ line, cents: 1800, note: 'call 082 555 1234' })).note, /555/);
+});
+
+test('formatRand: "R 18", "R 18.50", the same on the rider app and the owner page', () => {
+  assert.equal(formatRand(1800), 'R 18');
+  assert.equal(formatRand(1850), 'R 18.50');
+  assert.equal(formatRand(1805), 'R 18.05');
+  assert.equal(formatRand(100), 'R 1');
+  assert.equal(formatRand(99), 'R 0.99');
+  assert.equal(formatRand(100000), 'R 1 000');
+  assert.equal(formatRand(123456), 'R 1 234.56');
+  for (const bad of [null, undefined, 18.5, -100, '1800', NaN]) assert.equal(formatRand(bad), '', String(bad));
 });

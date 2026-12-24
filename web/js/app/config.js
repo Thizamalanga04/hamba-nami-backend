@@ -91,3 +91,13 @@ export const RECORDING = Object.freeze({
   /** store the ride so far after this many new points, so closing the browser does not lose it */
   saveEvery: 20,
 });
+
+/** Rating a route after a trip (views/rate.js): how the phone works out whether the ride kept to the taxi line. */
+export const RATING = Object.freeze({
+  /** a GPS fix this close to the taxi line's path counts as on the line */
+  onLineM: 80,
+  /** fixes less accurate than this are not counted */
+  maxAccuracy: 60,
+  /** with fewer fixes than this during a ride, the phone says nothing about it */
+  minFixes: 5,
+});

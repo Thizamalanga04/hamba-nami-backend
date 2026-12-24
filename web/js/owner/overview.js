@@ -1,9 +1,13 @@
 /* The Overview: the owner's front desk. A big "Scan a taxi permit" card, a "Carry on" note when a scan is open, and
-   three numbers at a glance (published routes, lines riders reviewed, feedback messages), each a way into its view.
+   five tiles at a glance (published routes, lines riders reviewed, feedback messages, Coverage: the province that
+   needs the owner most, by name, with what riders asked for and sent there, and Prices: the lines whose price riders
+   see), each a way into its view.
    The menu shows the same numbers next to the views. Every number says why when it cannot be shown. */
 import { $ } from '../shared/dom.js';
 import { accessStatus } from './access.js';
+import { coverageSummary } from './coverage.js';
 import { feedbackCount } from './inbox.js';
+import { pricesSummary } from './prices.js';
 import { publishedCount } from './publish.js';
 import { reviewsCount } from './reviews.js';
 import { scanProgress } from './scan.js';
@@ -46,6 +50,13 @@ function showCount(id, kind, count, words) {
   }
 }
 
+/**
+ * "1 ask", "3 asks".
+ * @param {number} n
+ * @param {string} word
+ */
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 /** Show the numbers and the scan note as they are now. Cheap: call after any change. */
 export function renderOverview() {
   const locked = accessStatus() === 'locked';
@@ -62,6 +73,28 @@ export function renderOverview() {
   showCount('statFeedback', 'feedback', locked ? { state: 'locked', count: 0 } : feedback, {
     none: 'Nothing new',
     some: () => 'From the app’s feedback form',
+  });
+  const cover = coverageSummary();
+  const top = cover.top;
+  // the big text: the province that needs the owner most (a name, not a number); under it, what riders sent from it
+  const coverState = locked ? 'locked' : cover.state;
+  showCount(
+    'statCoverage',
+    'coverage',
+    { state: coverState, count: top ? top.asks + top.routes : 0 },
+    {
+      none: 'No asks or routes from riders yet',
+      some: () => `${plural(top.asks, 'ask')}, ${plural(top.routes, 'route')} from riders: start here`,
+    },
+  );
+  const named = coverState === 'ok' && top !== null;
+  if (named) $('statCoverage').textContent = top.name;
+  $('statCoverage').closest('.stat')?.classList.toggle('stat-word', named);
+  const prices = pricesSummary();
+  // the number: lines whose price riders see; the line under it: of how many
+  showCount('statPrices', 'prices', locked ? { state: 'locked', count: 0 } : prices, {
+    none: `None of ${plural(prices.total, 'line')} yet: riders see “Price: coming soon”`,
+    some: () => `Of ${plural(prices.total, 'line')}: riders see these prices`,
   });
   const scan = scanProgress();
   $('scanResume').hidden = !scan.busy;

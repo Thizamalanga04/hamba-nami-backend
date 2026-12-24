@@ -526,6 +526,32 @@ function pointAlong(path, t) {
   return path[path.length - 1];
 }
 
+/** @type {LngLat[] | null} a taxi route being recorded (views/record.js), drawn while that screen shows */
+let recordedLine = null;
+
+/** Show the taxi route being recorded so far (null: none). Drawn on the next redraw. */
+export function showRecordedLine(/** @type {LngLat[] | null} */ pts) {
+  recordedLine = pts;
+}
+
+/** @type {import('maplibre-gl').LngLatBounds | null} the map's usual limits while it may go anywhere */
+let usualBounds = null;
+
+/**
+ * Let the map go anywhere in South Africa (a taxi route recorded in Johannesburg: there are no street tiles there, so
+ * the line shows on the plain background), or keep it to the area our own map covers again (false).
+ */
+export function letMapRoam(/** @type {boolean} */ roam) {
+  if (!map) return;
+  if (roam && !usualBounds) {
+    usualBounds = map.getMaxBounds();
+    if (usualBounds) map.setMaxBounds(null);
+  } else if (!roam && usualBounds) {
+    map.setMaxBounds(usualBounds);
+    usualBounds = null;
+  }
+}
+
 /** What the review layers show now: they are sent to the map again only when it changes. */
 /** @type {ReviewShapes | null} */
 let drawnReview = null;
@@ -554,6 +580,15 @@ export function drawOverlays() {
   if (!ready) return;
   const checking = S.view === 'review' && reviewShapes && reviewShapes.line.length > 1 ? reviewShapes : null;
   drawReview(checking);
+  if (S.view === 'record') {
+    // only the road recorded so far, in the route colour, over the faint network
+    map && map.setPaintProperty('net-line', 'line-opacity', 0.14);
+    setData('alt', []);
+    setData('walk', []);
+    setData('route', recordedLine && recordedLine.length > 1 ? [lineFeature(recordedLine)] : []);
+    syncMarkers([]);
+    return;
+  }
   if (S.view === 'review') {
     // the list of lines to check shows the whole network; one line being checked stands out from it
     map && map.setPaintProperty('net-line', 'line-opacity', checking ? 0.14 : 0.5);

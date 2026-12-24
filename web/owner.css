@@ -590,6 +590,22 @@ a.btn {
 .msg.info {
   color: var(--mute);
 }
+/* a view's load message, with "Try again" beside it when the load failed (it wraps under it on a narrow phone) */
+.load-msg {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--sp-3);
+}
+.load-msg > .msg {
+  flex: 1 1 16em;
+}
+.load-msg > .btn {
+  margin-top: var(--sp-2);
+}
+.load-msg > .btn[hidden] {
+  display: none;
+}
 /* why a button cannot be used yet, said under it; red after a press */
 .why,
 .pub-why {
@@ -762,14 +778,44 @@ a.btn {
   color: var(--mute);
   font-size: var(--fs-sm);
 }
+/* Coverage: the big text is a province's name, not a number. On a phone it sits under the label, so a long name
+   (KwaZulu-Natal) has the whole row */
+.stat.stat-word {
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    'icon label'
+    'icon num'
+    'icon note';
+}
+.stat-word .stat-num {
+  font-size: 26px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  overflow-wrap: break-word;
+}
 @media (hover: hover) {
   .stat:hover {
     border-color: var(--mute);
   }
 }
 @media (min-width: 640px) {
+  /* the label beside the icon, then the name across the whole tile */
+  .stat.stat-word {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      'label icon'
+      'num num'
+      'note note';
+  }
+  .stat-word .stat-label {
+    align-self: center;
+  }
+  .stat-word .stat-num {
+    margin: var(--sp-2) 0;
+    font-size: 26px; /* as on a phone: KwaZulu-Natal fits one line in a half-width tile */
+  }
   .stats {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     gap: var(--sp-3);
   }
   .stat {
@@ -2299,6 +2345,396 @@ label.chk.tick input {
   height: 36vh;
 }
 
+/* ---------- Coverage ---------- */
+
+.cov-title {
+  margin: 32px 0 var(--sp-2);
+  font-size: var(--fs-xl);
+}
+.cov-title:focus {
+  outline: none;
+}
+.cov-lede {
+  margin: 0 0 var(--sp-3);
+  color: var(--mute);
+}
+/* the province table scrolls sideways on narrow phones, inside its own box */
+.cov-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+}
+.cov-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+.cov-table th,
+.cov-table td {
+  padding: 10px var(--sp-3);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+.cov-table thead th {
+  color: var(--mute);
+  font-weight: 700;
+  line-height: 1.2;
+  vertical-align: bottom;
+}
+.cov-table thead .ic {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 18px;
+  color: var(--gold);
+}
+.cov-table tbody th {
+  font-weight: 700;
+  white-space: nowrap;
+}
+/* the province names stay in view while a narrow phone scrolls the numbers sideways */
+.cov-table tr > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--card);
+}
+.cov-table td.zero {
+  color: var(--mute);
+}
+.cov-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.cov-table .n {
+  text-align: right;
+}
+.cov-table thead .n .ic {
+  margin-left: auto;
+}
+.cov-table td.num {
+  font-size: var(--fs-md);
+}
+/* phones: the headings show only their icons (the key under the table names each one; screen readers still hear the
+   words), and the province names may wrap, so all the numbers fit without swiping */
+@media (max-width: 559px) {
+  .cov-table th,
+  .cov-table td {
+    padding: 10px 6px;
+  }
+  .cov-table tr > :first-child {
+    padding-left: var(--sp-3);
+  }
+  .cov-table tbody th {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .cov-table thead .ic {
+    margin-bottom: 0;
+    font-size: 20px;
+  }
+  .cov-table .col-words {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+.cov-swipe {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: var(--sp-2) 0 0;
+}
+.cov-swipe[hidden] {
+  display: none;
+}
+.cov-swipe .ic {
+  color: var(--gold);
+}
+/* a province riders need more routes in: a gold edge */
+.cov-table tr.needs > th {
+  box-shadow: inset 4px 0 0 var(--gold);
+}
+.cov-sort {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0 var(--sp-2);
+}
+.cov-sort .ic {
+  flex: none;
+  margin-top: 2px;
+  color: var(--gold);
+}
+.cov-key {
+  display: grid;
+  gap: 4px var(--sp-4);
+  margin: 0;
+  padding: 0;
+  color: var(--mute);
+  font-size: var(--fs-sm);
+  list-style: none;
+}
+.cov-key li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+.cov-key .ic {
+  flex: none;
+  margin-top: 1px;
+  color: var(--gold);
+}
+.cov-key b {
+  color: var(--ink);
+}
+/* the key's gold edge: drawn like the edge on a province's row, in place of an icon */
+.cov-edge {
+  flex: none;
+  align-self: stretch;
+  width: 4px;
+  min-height: 1.2em;
+  margin: 1px 6px 0;
+  background: var(--gold);
+}
+@media (min-width: 640px) {
+  .cov-key {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.cov-cells {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cov-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--card);
+}
+.cov-cell-icon {
+  font-size: 22px;
+  color: var(--gold);
+}
+.cov-cell-text {
+  flex: 1 1 10em;
+  min-width: 0;
+  margin: 0;
+}
+.cov-cell-text small {
+  display: block;
+  color: var(--mute);
+  font-size: var(--fs-xs);
+}
+.cov-cell .btn {
+  background: var(--card-2);
+}
+.cov-filter {
+  max-width: 320px;
+  margin-bottom: var(--sp-3);
+}
+.cov-filter label {
+  margin-top: 0;
+}
+.cov-nomap .ic {
+  color: var(--gold);
+}
+/* "Back to the list": phones only (wide screens have the list beside the open route) */
+.cov-back {
+  margin-bottom: var(--sp-3);
+}
+@media (min-width: 900px) {
+  .phone-only {
+    display: none;
+  }
+}
+
+/* ---------- Prices ---------- */
+
+.price-rule b {
+  color: var(--ink);
+}
+.price-counts {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin: var(--sp-4) 0 var(--sp-2);
+  font-size: var(--fs-md);
+}
+.price-counts .ic {
+  flex: none;
+  margin-top: 3px;
+  color: var(--gold);
+}
+.price-tools {
+  display: grid;
+  gap: 0 var(--sp-3);
+}
+@media (min-width: 640px) {
+  .price-tools {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    max-width: 720px;
+  }
+}
+.price-shown {
+  margin: var(--sp-2) 0 var(--sp-3);
+}
+.price-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.price-row details {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--card);
+}
+.price-row details[open] {
+  border-color: var(--mute);
+}
+.price-sum {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--sp-2) var(--sp-3);
+  min-height: 64px;
+  padding: var(--sp-3) 44px var(--sp-3) var(--sp-3);
+  cursor: pointer;
+  list-style: none;
+}
+/* the arrow on each line says it opens; it turns down while the line is open */
+.price-chev {
+  position: absolute;
+  top: 50%;
+  right: var(--sp-3);
+  margin-top: -11px;
+  font-size: 22px;
+  color: var(--mute);
+  transition: transform 0.15s;
+}
+.price-row details[open] .price-chev {
+  transform: rotate(90deg);
+}
+.price-sum:hover .price-chev {
+  color: var(--ink);
+}
+.price-how {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-3);
+}
+.price-how .ic {
+  flex: none;
+  color: var(--gold);
+}
+.price-sum::-webkit-details-marker {
+  display: none;
+}
+.price-sum:focus-visible {
+  outline: 2px solid var(--gold-ink);
+  outline-offset: 2px;
+  border-radius: var(--r-md);
+}
+.price-kind-icon {
+  flex: none;
+  margin-top: 1px;
+  font-size: 22px;
+  color: var(--mute);
+}
+.price-name {
+  flex: 1 1 12em;
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.price-name small {
+  display: block;
+  color: var(--mute);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+.price-now {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--card-2);
+  color: var(--mute);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+.price-now.confirmed {
+  background: var(--route);
+  color: var(--on-route);
+}
+.price-now.placeholder {
+  color: var(--gold-ink);
+}
+.price-form {
+  padding: 0 var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--line);
+}
+.price-form .fine {
+  margin: 6px 0 0;
+}
+.price-form input:not([type='checkbox']),
+.price-form label.chk.tick {
+  max-width: 520px;
+}
+.rand {
+  display: flex;
+  align-items: stretch;
+  max-width: 220px;
+}
+.rand-sign {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line);
+  border-right: 0;
+  border-radius: var(--r-md) 0 0 var(--r-md);
+  background: var(--card-2);
+  font-weight: 700;
+}
+.rand input {
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+}
+/* a price the page refused: a red edge (the words under the box say why) */
+.price-form input[aria-invalid='true'],
+.price-form input[aria-invalid='true']:focus-visible {
+  border-color: var(--bad-ink);
+  outline-color: var(--bad-ink);
+}
+.price-form [data-msg='price'].bad {
+  font-weight: 700;
+}
+
+/* the colour of a route a rider sent on the map (ownermap.js COLOUR.sent) */
+.swatch.sent {
+  display: inline-block;
+  margin-right: var(--sp-2);
+  vertical-align: middle;
+  background: #5aa9ff;
+}
+
 /* ---------- Owner access ---------- */
 
 .access-slot:empty {
@@ -2439,6 +2875,17 @@ label.chk.tick input {
 }
 
 /* ---------- wide screens: the menu on the left ---------- */
+
+@media (min-width: 1100px) {
+  .stats {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (min-width: 1500px) {
+  .stats {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}
 
 @media (min-width: 900px) {
   :root {

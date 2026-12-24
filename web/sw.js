@@ -18,8 +18,8 @@
    scripts/stamp-sw.mjs (npm run stamp; release.sh runs it for you). REVISION changes whenever any shell file changes,
    so every change reaches phones, and the shell files always come from the same version. */
 
-const VERSION = '0.16.2';
-const REVISION = '161f4ab3e5c2';
+const VERSION = '0.17.0';
+const REVISION = '9afcc92f4d5a';
 
 // @static-start
 const STATIC_REVS = {
@@ -48,6 +48,7 @@ const SHELL = [
   'js/app/actions.js',
   'js/app/camera.js',
   'js/app/config.js',
+  'js/app/fares.js',
   'js/app/feedback.js',
   'js/app/gps.js',
   'js/app/intro.js',
@@ -58,8 +59,10 @@ const SHELL = [
   'js/app/passkey.js',
   'js/app/planning.js',
   'js/app/profile.js',
+  'js/app/rate.js',
   'js/app/recorder.js',
   'js/app/render.js',
+  'js/app/screenon.js',
   'js/app/share.js',
   'js/app/state.js',
   'js/app/status.js',
@@ -71,6 +74,7 @@ const SHELL = [
   'js/app/views/home.js',
   'js/app/views/pick.js',
   'js/app/views/preview.js',
+  'js/app/views/record.js',
   'js/app/views/review.js',
   'js/app/views/ride.js',
   'js/app/views/search.js',
@@ -82,6 +86,7 @@ const SHELL = [
   'js/owner/api.js',
   'js/owner/camera.js',
   'js/owner/checklist.js',
+  'js/owner/coverage.js',
   'js/owner/data.js',
   'js/owner/editor.js',
   'js/owner/evidence.js',
@@ -92,6 +97,8 @@ const SHELL = [
   'js/owner/overview.js',
   'js/owner/ownermap.js',
   'js/owner/photo.js',
+  'js/owner/price-rules.js',
+  'js/owner/prices.js',
   'js/owner/publish.js',
   'js/owner/reviews.js',
   'js/owner/scan.js',
@@ -113,6 +120,7 @@ const SHELL = [
   'js/shared/html.js',
   'js/shared/install.js',
   'js/shared/mapkit.js',
+  'js/shared/provinces.js',
   'js/shared/storage.js',
   'js/shared/sw-client.js',
   'js/shared/toast.js',

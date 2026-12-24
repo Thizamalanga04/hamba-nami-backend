@@ -1088,6 +1088,19 @@ body[data-view='search'] #search {
   overflow: auto;
   padding-bottom: calc(20px + var(--safe-b));
 }
+/* "Places in Durban south only for now.": one line above the results, icon first */
+.s-area {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: var(--sp-2) var(--sp-4) var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--mute);
+}
+.s-area .ic {
+  flex: none;
+  font-size: 18px;
+}
 
 /* ---------- route preview ---------- */
 /* "1 taxi": the count is the headline of a route (never a time), in the display face like a route number */
@@ -1131,6 +1144,66 @@ body[data-view='search'] #search {
 #via b {
   font-weight: 750;
   color: var(--ink);
+}
+/* prices (js/app/fares.js): a coin, then "R 18" once the owner confirmed it, else "Price: coming soon" */
+.price {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.price .ic,
+.fare .ic {
+  flex: none;
+  font-size: 18px;
+  color: var(--gold);
+}
+.price b,
+.fare b {
+  font-weight: 800;
+  color: var(--ink);
+}
+.price.soon,
+.fare.soon {
+  color: var(--mute);
+}
+.price.soon .ic,
+.fare.soon .ic {
+  color: var(--mute);
+}
+#fares {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--sp-4);
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+}
+#fares:empty {
+  display: none;
+}
+.fare {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.fare-who {
+  font-weight: 600;
+}
+#instr-pay {
+  margin: 4px 0 0;
+  font-size: 15px;
+}
+#instr-pay[hidden] {
+  display: none;
+}
+/* on the green instruction card everything is white, so the words keep their contrast */
+#instr .price,
+#instr .price .ic,
+#instr .price b {
+  color: inherit;
 }
 #tag {
   display: flex;

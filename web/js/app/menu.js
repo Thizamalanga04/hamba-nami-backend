@@ -1,9 +1,10 @@
 /* The menu: a panel that slides in from the left (the modal <dialog id="menu" class="drawer">), opened by the menu
    button on home. Escape, a tap beside it and the phone's Back button close it; focus goes back to the menu button.
 
-   Main page: who you are (or Guest), the owner's own group (Scan a permit, Owner dashboard: the owner only), then the
-   rest of the app: your trips, check routes (vote on the right taxi routes), route feedback, ride recording, install,
-   about, version and updates.
+   Main page: who you are (or Guest), the owner's own group (Scan a permit, Owner dashboard: the owner only), your
+   trips, the "Help map the taxi routes" group (check routes, add a taxi route I ride, route feedback, ride
+   recording), then install, about, version and updates. A guest with a guest pass (they rated a route or sent one)
+   is still shown as a guest: S.me is null for them.
    Profile & settings page (inside the panel, with a back arrow): nickname, when you joined, level and votes, backup,
    log out, delete the account, delete the data on this phone.
 
@@ -17,6 +18,7 @@ import { html, icon, nothing, setHTML } from '../shared/html.js';
 import { installState } from '../shared/install.js';
 import { toast } from '../shared/toast.js';
 import { appVersion, deleteMyData } from './about.js';
+import { ADD_ROUTE } from './views/record.js';
 import { fieldError, onAccountChange, signOut, updateMe } from './account.js';
 import { dialogHistory } from './nav.js';
 import { initialOf, levelWords, sinceWords, votesWords } from './profile.js';
@@ -129,7 +131,7 @@ function mainPage(me) {
         ${avatar(me)}
         <div class="mwho-t">
           <b>${me ? me.name : 'Guest'}</b>
-          <small>${me ? levelWords(me.level) : 'Log in to vote on routes and back up your trips'}</small>
+          <small>${me ? levelWords(me.level) : 'Log in to back up your trips'}</small>
         </div>
       </div>
       ${closeButton()}
@@ -146,18 +148,26 @@ function mainPage(me) {
     ${isOwner(me) ? ownerGroup() : nothing}
     <ul class="mlist">
       <li>${row('trips', 'star', 'Your trips', 'Saved and regular trips')}</li>
-      <li>${row('review', 'vote', 'Check routes', 'Vote on the right taxi routes')}</li>
-      <li>${row('feedback', 'chat', 'Route feedback', 'Tell us a route is wrong or missing')}</li>
-      <li>
-        ${switchRow(
-          'm-rec',
-          'record-toggle',
-          storage.get('rec', null) === true,
-          'record',
-          'Ride recording',
-          'Helps fix the taxi routes',
-        )}
-      </li>
+    </ul>
+    <section class="mhelp" aria-labelledby="m-help-cap">
+      <h3 id="m-help-cap" class="eyebrow">Help map the taxi routes</h3>
+      <ul class="mlist">
+        <li>${row('review', 'vote', 'Check routes', 'Vote on the right taxi routes')}</li>
+        <li>${row('add-route', 'taxi', ADD_ROUTE, 'Anywhere in South Africa')}</li>
+        <li>${row('feedback', 'chat', 'Route feedback', 'Tell us a route is wrong or missing')}</li>
+        <li>
+          ${switchRow(
+            'm-rec',
+            'record-toggle',
+            storage.get('rec', null) === true,
+            'record',
+            'Ride recording',
+            'Helps fix the taxi routes',
+          )}
+        </li>
+      </ul>
+    </section>
+    <ul class="mlist">
       ${
         install === 'prompt' || install === 'ios' || install === 'manual'
           ? html`<li>${row('install', 'install', 'Install the app', 'Open it from your home screen')}</li>`
@@ -232,7 +242,7 @@ const guestPart = () =>
     </div>
     <p class="pgives-lead">With a free account you can:</p>
     <ul class="pgives">
-      <li>${icon('vote')}<span>Vote on the right taxi routes</span></li>
+      <li>${icon('vote')}<span>Vote in Check routes, and make your votes count more</span></li>
       <li>${icon('update')}<span>Back up your trips, so a new phone gets them back</span></li>
     </ul>
     <p class="fine">Only a nickname and a passkey. No e-mail, phone number or password.</p>

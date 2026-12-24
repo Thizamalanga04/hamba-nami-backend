@@ -17,6 +17,7 @@ import {
   sameOrigin,
   sessionCookie,
 } from './auth.js';
+import { ROUTE_ID } from './coverage.js';
 import { FEEDBACK_ID } from './feedback.js';
 import {
   checkKey,
@@ -65,7 +66,7 @@ const DEFAULT_CONFIG =
 
 /** Biggest body of most requests (a passkey, a vote, feedback). */
 const SMALL_BODY = 16000;
-/** A suggested way: up to 1500 points. */
+/** A suggested way or a route a rider sends: up to 1500 points. */
 const TRACK_BODY = 120000;
 /** A published route can be a few hundred KB. */
 const LINE_BODY = 3000000;
@@ -251,8 +252,39 @@ function ceremony(operation) {
       origin: ctx.url.origin,
       rpId: ctx.url.hostname,
       newHash: await hashToken(token),
+      // a guest pass on the phone becomes the new account, or hands over to the account signed in to
+      hash: ctx.hash,
     });
     return respond(ctx, reply, token);
+  };
+}
+
+/**
+ * POST /api/guest: a guest pass (an anonymous account and its session), or the phone's own account when it has a
+ * session already. The body ({}) is not read: there is nothing in it.
+ * @type {Handler}
+ */
+async function guestPass(ctx) {
+  const token = newSessionToken();
+  const reply = await ctx.store.run('guest', {
+    hash: ctx.hash,
+    newHash: await hashToken(token),
+    client: await connection(ctx),
+  });
+  return respond(ctx, reply, token);
+}
+
+/**
+ * A body for an operation of the signed-in rider or guest pass (routes riders ride, asks for routes).
+ * @param {string} operation
+ * @param {number} maxChars
+ * @returns {Handler}
+ */
+function withBody(operation, maxChars) {
+  return async ctx => {
+    const read = await readBody(ctx.req, maxChars);
+    if ('refused' in read) return read.refused;
+    return answer(ctx, operation, { hash: ctx.hash, body: read.body });
   };
 }
 
@@ -276,7 +308,13 @@ async function registerOptions(ctx) {
   const read = await readBody(ctx.req, SMALL_BODY);
   if ('refused' in read) return read.refused;
   const { name, backup } = read.body;
-  return answer(ctx, 'registerOptions', { name, backup, client: await connection(ctx), rpId: ctx.url.hostname });
+  return answer(ctx, 'registerOptions', {
+    name,
+    backup,
+    client: await connection(ctx),
+    rpId: ctx.url.hostname,
+    hash: ctx.hash,
+  });
 }
 
 /** @type {Handler} */
@@ -328,8 +366,8 @@ async function sendFeedback(ctx) {
 
 /** @type {Handler} */
 async function publishedLines(ctx) {
-  const { lines, reviews } = await ctx.store.run('published', {});
-  return json({ lines, reviews }, 200, { 'Cache-Control': 'no-cache' });
+  const { lines, reviews, fares } = await ctx.store.run('published', {});
+  return json({ lines, reviews, fares }, 200, { 'Cache-Control': 'no-cache' });
 }
 
 /**
@@ -355,6 +393,15 @@ const permitMatch = ownerOnly(async (ctx, owner) => {
   if ('error' in number) return json({ error: number.error }, 400);
   const ref = await permitRef(/** @type {string} */ (ctx.ownerKey), number.squeezed);
   return answer(ctx, 'permitMatch', { owner, ref });
+});
+
+/** PUT /api/owner/fares/<line>: a taxi line's price (community-rules.js checkFare; the line comes from the address). */
+const putFare = ownerOnly(async (ctx, owner) => {
+  const line = ctx.params[0];
+  if (!LINE_ID.test(line)) return notFound();
+  const read = await readBody(ctx.req, SMALL_BODY);
+  if ('refused' in read) return read.refused;
+  return answer(ctx, 'putFare', { owner, body: { ...read.body, line }, estimated: await ctx.isEstimated(line) });
 });
 
 /** POST /api/owner/accounts/<id>/block */
@@ -394,6 +441,7 @@ const ROUTES = [
   ['POST', /^\/api\/auth\/login\/options$/, loginOptions],
   ['POST', /^\/api\/auth\/login\/verify$/, ceremony('loginVerify')],
   ['POST', /^\/api\/auth\/logout$/, sessionOnly('logout')],
+  ['POST', /^\/api\/guest$/, guestPass],
 
   ['GET', /^\/api\/me$/, sessionOnly('me')],
   ['PATCH', /^\/api\/me$/, patchMe],
@@ -413,6 +461,8 @@ const ROUTES = [
   ['DELETE', /^\/api\/votes\/([^/]+)$/, withLine((ctx, line) => answer(ctx, 'unvote', { hash: ctx.hash, line }))],
   ['POST', /^\/api\/suggestions$/, aboutLine('suggest', TRACK_BODY)],
   ['POST', /^\/api\/feedback$/, sendFeedback],
+  ['POST', /^\/api\/routes$/, withBody('sendRoute', TRACK_BODY)],
+  ['POST', /^\/api\/asks$/, withBody('ask', SMALL_BODY)],
 
   ['GET', /^\/api\/owner$/, ownerPlain('ownerCheck')],
   ['GET', /^\/api\/owner\/lines$/, ownerPlain('ownerLines')],
@@ -424,6 +474,12 @@ const ROUTES = [
   ['POST', /^\/api\/owner\/accounts\/([^/]+)\/block$/, block],
   ['GET', /^\/api\/owner\/feedback$/, ownerPlain('ownerFeedback')],
   ['DELETE', /^\/api\/owner\/feedback\/([^/]+)$/, ownerWithId(FEEDBACK_ID, 'deleteFeedback', 'id')],
+  ['GET', /^\/api\/owner\/coverage$/, ownerPlain('coverage')],
+  ['GET', /^\/api\/owner\/routes\/([^/]+)$/, ownerWithId(ROUTE_ID, 'ownerRoute', 'id')],
+  ['DELETE', /^\/api\/owner\/routes\/([^/]+)$/, ownerWithId(ROUTE_ID, 'deleteRoute', 'id')],
+  ['GET', /^\/api\/owner\/fares$/, ownerPlain('ownerFares')],
+  ['PUT', /^\/api\/owner\/fares\/([^/]+)$/, putFare],
+  ['DELETE', /^\/api\/owner\/fares\/([^/]+)$/, ownerWithId(LINE_ID, 'deleteFare', 'line')],
 ];
 
 /** Owner actions that may prove themselves with the owner key alone (they use no session when the key is sent). */

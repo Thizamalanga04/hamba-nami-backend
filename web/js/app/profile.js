@@ -36,7 +36,9 @@ export function asMe(value) {
   return {
     name,
     since: typeof v.since === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v.since) ? v.since : '',
-    role: /** @type {Me['role']} */ (ROLES.includes(/** @type {string} */ (v.role)) ? v.role : 'rider'),
+    role: /** @type {Me['role']} */ (
+      v.role === 'guest' || ROLES.includes(/** @type {string} */ (v.role)) ? v.role : 'rider'
+    ),
     backup: v.backup === true,
     votes: count(v.votes),
     agreed: count(v.agreed),

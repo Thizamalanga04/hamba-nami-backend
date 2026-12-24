@@ -245,9 +245,9 @@ test('votes: one per rider per line (a new vote replaces the old), checked befor
   const world = createWorld();
   const [rider] = await riders(world, ['Sbu']);
   const first = await vote(rider, LINE, 'yes', { rode: true });
-  assert.deepEqual(first.body.review, { s: 'open', y: 1, n: 0, top: null, wy: 1.5, wn: 0 });
+  assert.deepEqual(first.body.review, { s: 'open', y: 1, n: 0, top: null, wy: 1.5, wn: 0, g: 0 });
   const second = await vote(rider, LINE, 'no', { reason: 'other-road' });
-  assert.deepEqual(second.body.review, { s: 'open', y: 0, n: 1, top: null, wy: 0, wn: 1 });
+  assert.deepEqual(second.body.review, { s: 'open', y: 0, n: 1, top: null, wy: 0, wn: 1, g: 0 });
   assert.deepEqual(world.storage.keys(`vote:${LINE}:`), [`vote:${LINE}:${idOf(rider)}`]);
   assert.equal((await me(rider)).votes, 1);
   const mine = (await rider.send('GET', `/api/review/${LINE}`)).body.mine;
@@ -397,7 +397,7 @@ test('a suggested way: its author votes for it, others can too, and the owner ca
   assert.equal(sent.status, 200, sent.body.error);
   const { id } = sent.body;
   assert.match(id, /^[a-z0-9]{12}$/);
-  assert.deepEqual(sent.body.review, { s: 'open', y: 0, n: 1, top: id, wy: 0, wn: 1.5 });
+  assert.deepEqual(sent.body.review, { s: 'open', y: 0, n: 1, top: id, wy: 0, wn: 1.5, g: 0 });
 
   const seen = (await a.send('GET', `/api/review/${LINE}`)).body;
   assert.equal(seen.suggestions.length, 1);
@@ -414,7 +414,7 @@ test('a suggested way: its author votes for it, others can too, and the owner ca
 
   await vote(b, LINE, `s:${id}`);
   const third = await vote(c, LINE, `s:${id}`);
-  assert.deepEqual(third.body.review, { s: 'disputed', y: 0, n: 3, top: id, wy: 0, wn: 3.5 });
+  assert.deepEqual(third.body.review, { s: 'disputed', y: 0, n: 3, top: id, wy: 0, wn: 3.5, g: 0 });
   for (const phone of [a, b, c]) assert.equal((await me(phone)).agreed, 1);
 
   const hidden = await world.send('DELETE', `/api/owner/suggestions/${id}`, {
@@ -663,7 +663,7 @@ test('owner: the review list (newest first) and one line in full', async () => {
       [LINE, 0],
     ],
   );
-  assert.deepEqual(list.lines[1].review, { s: 'none', y: 0, n: 0, top: null, wy: 0, wn: 0 });
+  assert.deepEqual(list.lines[1].review, { s: 'none', y: 0, n: 0, top: null, wy: 0, wn: 0, g: 0 });
 
   const detail = (
     await world.send('GET', `/api/owner/review/${OTHER_LINE}`, { headers: world.ownerHeaders, origin: null })
@@ -681,6 +681,7 @@ test('owner: the review list (newest first) and one line in full', async () => {
       rode: true,
       at: world.clock.now,
       blocked: false,
+      guest: false,
     },
   ]);
   const blocked = (await world.send('GET', `/api/owner/review/${LINE}`, { headers: world.ownerHeaders, origin: null }))
@@ -945,7 +946,7 @@ test('router: changes only from our own pages, 404 and 405, and no caching excep
   );
 
   const lines = await world.send('GET', '/api/lines');
-  assert.deepEqual(lines.body, { lines: [], reviews: {} });
+  assert.deepEqual(lines.body, { lines: [], reviews: {}, fares: {} });
   assert.equal(lines.headers.get('Cache-Control'), 'no-cache');
   assert.equal((await rider.send('GET', '/api/me')).headers.get('Cache-Control'), 'no-store');
   assert.equal((await rider.send('GET', `/api/review/${LINE}`)).headers.get('Cache-Control'), 'no-store');

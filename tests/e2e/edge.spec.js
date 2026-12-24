@@ -29,8 +29,9 @@ test.describe('without location', () => {
   });
 });
 
-test.describe('outside Durban south', () => {
-  test.use({ geolocation: { latitude: -26.2041, longitude: 28.0473, accuracy: 20 } });
+// (elsewhere in South Africa home offers to ask for routes there: addroute.spec.js)
+test.describe('outside Durban south, near it (Pinetown)', () => {
+  test.use({ geolocation: { latitude: -29.81, longitude: 30.86, accuracy: 20 } });
 
   test('says the area is not covered yet', async ({ page }) => {
     await page.goto('');

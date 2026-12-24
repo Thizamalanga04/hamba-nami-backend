@@ -59,6 +59,7 @@ const REASONS = {
   'other-road': 'taxis take another road',
   'no-taxis': 'no taxis go this way',
   'other-end': 'it ends somewhere else',
+  'other-start': 'they got in somewhere else',
 };
 
 /** @type {ReviewSummary[]} */
@@ -153,15 +154,30 @@ async function lineName(id) {
 }
 
 /**
- * How many riders said what, in words: "3 said yes · 1 said not this way · 2 other ways".
+ * How many riders said what, in words: "3 said yes · 1 said not this way · 2 other ways · 3 riders, 1 guest".
+ * Guests (no account, a guest pass) weigh half, and their votes alone never decide a line: the owner sees how many.
  * @param {Review | null} review
  * @param {number} ways
  */
 function counts(review, ways) {
   const parts = [`${review?.y ?? 0} said yes`, `${review?.n ?? 0} said not this way`];
   if (ways) parts.push(`${ways} other way${ways === 1 ? '' : 's'}`);
+  const guests = guestsOf(review);
+  if (guests) {
+    const riders = Math.max(0, (review?.y ?? 0) + (review?.n ?? 0) - guests);
+    parts.push(`${riders} rider${riders === 1 ? '' : 's'}, ${guests} guest${guests === 1 ? '' : 's'}`);
+  }
   return parts.join(' · ');
 }
+
+/**
+ * How many of the voters were guests (Review g, from v0.17 servers; 0 from older ones).
+ * @param {Review | null} review
+ */
+const guestsOf = review => {
+  const g = /** @type {{ g?: unknown } | null} */ (review)?.g;
+  return typeof g === 'number' && g > 0 ? Math.round(g) : 0;
+};
 
 /** @param {Review | null} review */
 const stateOf = review => STATE[review?.s] ?? STATE.none;

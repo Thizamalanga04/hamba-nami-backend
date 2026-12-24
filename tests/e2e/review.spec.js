@@ -1,16 +1,16 @@
 // Peer review in the rider app: Check routes (a list of lines near you, one line with the ways riders suggested),
 // votes (change, reason, suggested way, remove), guests asked to log in, how sure each line is on every screen, route
-// feedback, and "Did the taxi go this way?" at the end of a ride. The local test server has no /api/: a pretend
+// feedback. (The rating at the end of a ride is in rate.spec.js.) The local test server has no /api/: a pretend
 // server below answers as the real one does (worker/community.js, contract v0.15).
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect, view, openApp, TIME_WORDS, WOODLANDS } from './fixtures.js';
+import { test, expect, view, openApp, TIME_WORDS } from './fixtures.js';
 
 const NET = JSON.parse(readFileSync(new URL('../../web/data/network.json', import.meta.url), 'utf8'));
 const LINE_IDS = NET.lines.map(l => l.id);
 
 const ME = { name: 'Thandi', since: '2026-12', role: 'rider', backup: false, votes: 0, agreed: 0, level: 'new' };
-const SIGN_IN_TO_VOTE = 'Log in to vote on routes. Your vote counts once and you can change it.';
+const SIGN_IN_TO_VOTE = 'Vote after a trip, or log in to vote here. Your vote counts once and you can change it.';
 
 /** Riders' decisions near Woodlands: one line they say may be wrong, one still open, one confirmed. */
 const REVIEWS = {
@@ -190,7 +190,7 @@ test('a signed-in rider votes, says why not, picks a suggested way, says they ro
   await page.locator('#rv-reason-other-road').click();
   await expect(page.locator('#rv-reason-other-road')).toHaveAttribute('aria-pressed', 'true');
   expect(votes().at(-1)).toEqual({ line: 'woodlands-cbd', choice: 'no', reason: 'other-road', rode: false });
-  await expect(page.locator('.rv-mine')).toContainText('No: another road');
+  await expect(page.locator('.rv-mine')).toContainText('No: different road');
 
   await page.locator('#rv-rode').check();
   await expect.poll(() => votes().length).toBe(4);
@@ -212,6 +212,8 @@ test('a guest who chooses is asked to log in, and no vote is sent', async ({ pag
   const sent = await fakeServer(page);
   await openApp(page);
   await openLine(page);
+  // guests vote after a trip; here they may log in to vote
+  await expect(page.locator('.rv-guest')).toContainText('Vote after a trip, or log in to vote here.');
   await page.locator('#rv-yes').click();
   await expect(page.locator('#signin')).toBeVisible();
   await expect(page.locator('#signin')).toContainText(SIGN_IN_TO_VOTE);
@@ -330,7 +332,7 @@ test('feedback that cannot be sent says why, and Try again keeps what was typed'
   await openApp(page);
   await page.locator('#menuBtn').click();
   await page.locator('#m-feedback').click();
-  await page.getByText('Idea').click();
+  await page.getByText('Idea', { exact: true }).click();
   await page.locator('#fb-text').fill('Show the rank names in isiZulu too');
   await page.locator('#dlg-btns').getByRole('button', { name: 'Send' }).click();
   await expect(page.locator('#toast')).toContainText('No internet connection');
@@ -361,122 +363,7 @@ test('a line that cannot load says why in plain words, and Try again loads it', 
   expectFailedLoads(problems);
 });
 
-/** Go mode from Woodlands to Warwick (no recording), through every step to "Finish". */
-async function rideToTheEnd(page) {
-  await toPreview(page);
-  const taxi = await page.locator('#also [data-action=review-line]').getAttribute('data-line');
-  await page.locator('#go').click();
-  await page.getByRole('button', { name: 'Not now' }).click(); // no ride recording
-  await expect.poll(() => view(page)).toBe('ride');
-  while ((await page.locator('#next').getAttribute('aria-label')) !== 'Finish') {
-    const n = Number((await page.locator('#nav-step').textContent()).match(/^Step (\d+)/)[1]);
-    await page.locator('#next').click();
-    await expect(page.locator('#nav-step')).toHaveText(new RegExp(`^Step ${n + 1} of`));
-  }
-  await page.locator('#next').click();
-  await expect(page.locator('#dlg-title')).toHaveText('You have arrived');
-  await expect(page.locator('#dlg-body')).toContainText('Did the taxi go this way?');
-  return taxi;
-}
-
-test('at the end of a ride, "Did the taxi go this way?" counts as the rider\'s vote, as someone who rode it', async ({
-  page,
-}) => {
-  const sent = await fakeServer(page, { me: ME });
-  await openApp(page);
-  const taxi = await rideToTheEnd(page);
-  await page.getByRole('button', { name: 'Yes, this way' }).click();
-  await expect.poll(() => view(page)).toBe('preview');
-  await expect.poll(() => posted(sent, '/api/votes')).toEqual([{ line: taxi, choice: 'yes', rode: true }]);
-  await expect(page.locator('#toast')).toContainText('Your vote counts');
-});
-
-test('ending Go mode after the taxi, before the end, still asks about the taxi; before the taxi it does not', async ({
-  page,
-}) => {
-  const sent = await fakeServer(page, { me: ME });
-  await openApp(page);
-  await toPreview(page);
-  const taxi = await page.locator('#also [data-action=review-line]').getAttribute('data-line');
-  // End while still walking to the taxi: nothing to ask
-  await page.locator('#go').click();
-  await page.getByRole('button', { name: 'Not now' }).click();
-  await page.locator('#end').click();
-  await expect.poll(() => view(page)).toBe('preview');
-  await expect(page.locator('#dialog')).toBeHidden();
-  // End after the taxi step
-  await page.locator('#go').click();
-  await expect.poll(() => view(page)).toBe('ride');
-  while (!(await page.locator('#instr-big').textContent()).startsWith('Taxi toward'))
-    await page.locator('#next').click();
-  await page.locator('#next').click();
-  await page.locator('#end').click();
-  await expect(page.locator('#dlg-title')).toHaveText('Your taxi ride');
-  await page.getByRole('button', { name: 'No, the route was wrong' }).click();
-  await expect.poll(() => posted(sent, '/api/votes')).toEqual([{ line: taxi, choice: 'no', rode: true }]);
-  await expect.poll(() => view(page)).toBe('preview');
-});
-
-test('a guest who says the route was wrong is not made to log in, but can, to make it count', async ({ page }) => {
-  const sent = await fakeServer(page);
-  await openApp(page);
-  const taxi = await rideToTheEnd(page);
-  await page.getByRole('button', { name: 'No, the route was wrong' }).click();
-  await expect.poll(() => view(page)).toBe('preview');
-  await expect(page.locator('#toast')).toContainText('Log in to make your answer count as a vote.');
-  expect(posted(sent, '/api/votes')).toEqual([]);
-  await page.locator('#toast').getByRole('button', { name: 'Log in' }).click();
-  await expect(page.locator('#signin')).toContainText(SIGN_IN_TO_VOTE);
-  await page.locator('#signin .signin-later').click();
-  expect(posted(sent, '/api/votes')).toEqual([]);
-  expect(LINE_IDS).toContain(taxi);
-});
-
-test('a recorded ride on the wrong route can be sent as the right way: points only, without its ends', async ({
-  page,
-  context,
-}) => {
-  await page.addInitScript(() => localStorage.setItem('hn-rec', 'true')); // said yes to recording before
-  const sent = await fakeServer(page, { me: ME });
-  await openApp(page);
-  await toPreview(page, 'chatsworth centre');
-  await expect(page.locator('#total')).toHaveText('1'); // one taxi: the recording is the path of that one line
-  const taxi = await page.locator('#also [data-action=review-line]').getAttribute('data-line');
-  await page.locator('#go').click();
-  await expect.poll(() => view(page)).toBe('ride');
-  // to the taxi step, then ride north 1.5 km (a fix every 30 m, about one a second like a phone)
-  for (let i = 0; i < 6 && !(await page.locator('#instr-big').textContent()).startsWith('Taxi toward'); i++) {
-    await page.locator('#next').click();
-  }
-  const at = m => ({ latitude: WOODLANDS.latitude + m / 110540, longitude: WOODLANDS.longitude, accuracy: 10 });
-  for (let m = 0; m <= 1500; m += 30) {
-    await context.setGeolocation(at(m));
-    await page.waitForTimeout(250);
-  }
-  while ((await page.locator('#next').getAttribute('aria-label')) !== 'Finish') await page.locator('#next').click();
-  await page.locator('#next').click();
-  await page.getByRole('button', { name: 'No, the route was wrong' }).click();
-  await expect(page.locator('#dlg-title')).toHaveText('Send this ride?');
-  await expect(page.locator('#dlg-body')).toContainText(
-    'Your ride without its first and last 200 m is shown to other riders as a suggested way, without your name.',
-  );
-  await page.getByRole('button', { name: 'Send my ride as the right way' }).click();
-  await expect(page.locator('#toast')).toContainText('Riders can now vote on your way.');
-  expect(posted(sent, '/api/votes')).toEqual([{ line: taxi, choice: 'no', rode: true }]);
-  const [way] = posted(sent, '/api/suggestions');
-  expect(Object.keys(way).sort()).toEqual(['line', 'pts']); // no times, accuracy or boarding place
-  expect(way.line).toBe(taxi);
-  expect(way.pts.length).toBeGreaterThanOrEqual(20);
-  for (const p of way.pts) {
-    expect(p).toHaveLength(2);
-    const fromStart = (p[1] - WOODLANDS.latitude) * 110540;
-    expect(fromStart).toBeGreaterThan(190); // the start is cut off
-    expect(1500 - fromStart).toBeGreaterThan(190); // and the end
-  }
-  // and the ride file can still be shared from About, marked as "the taxi went another way"
-  const ride = await page.evaluate(() => JSON.parse(localStorage.getItem('hn-lastRide')));
-  expect(ride.wrong).toBe(true);
-});
+// The rating at the end of a ride ("How was the route?") is tested in rate.spec.js.
 
 /** WCAG 2.2 AA findings (axe) and anything wider than the phone, as short lines that say what and where. */
 async function accessibilityProblems(page) {

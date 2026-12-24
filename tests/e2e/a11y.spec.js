@@ -129,7 +129,7 @@ for (const width of [320, 390, 1280]) {
       if (path === '/api/lines') return route.fulfill({ json: { lines: [], reviews: {} } });
       return route.fulfill({ status: 401, json: { error: 'That owner key is not right.' } });
     });
-    for (const where of ['overview', 'scan', 'routes', 'reviews', 'feedback', 'access']) {
+    for (const where of ['overview', 'coverage', 'scan', 'routes', 'prices', 'reviews', 'feedback', 'access']) {
       await page.goto(`owner#${where}`);
       await expect(page.locator(`#v-${where}`)).toBeVisible();
       await expect(page.locator('#accessCard')).toBeVisible();

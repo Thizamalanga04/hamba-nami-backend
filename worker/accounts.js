@@ -1,12 +1,19 @@
 /* Rider accounts: a nickname and a passkey, nothing else (POPIA: no real names, e-mail, phone or ID numbers).
    Plain functions over Durable Object storage (kv.js Storage), run inside the Durable Object by community.js.
 
+   Guest passes (v0.17): a rider without an account who rates a route gets an anonymous account with the role 'guest'
+   (named 'Guest', no passkey, nothing typed) and the usual session cookie. Creating a passkey account on that phone
+   turns the guest pass into the rider's account (same id, votes and reputation); signing in to an existing account
+   there moves what the guest sent into it (community.js) and deletes the guest pass.
+
    Records (one key each):
      acct:<id>          Account
      cred:<credential>  Passkey (the public key: the padlock, never the key)
      chal:<challenge>   a challenge we gave out, for 5 minutes and one use
      sess:<sha-256 hex> Session (the phone keeps the token; we keep only its hash)
      trips:<id>         the rider's backed-up trips and Home/Work (only while their backup is on)
+     gpass:<id>         GuestNote: when a guest pass goes if it is not used again (GUEST_KEPT_MS after its session
+                        runs out; the alarm then deletes it with everything it sent, see community.js tidyUp)
      meta:accounts      how many accounts there are (at most MAX_ACCOUNTS) */
 import { checkName, checkTripsBody, levelOf } from '../web/js/shared/community-rules.js';
 import {
@@ -33,7 +40,7 @@ import { ok, refuse } from './reply.js';
  * @property {string} id random (16 bytes as base64url); also the passkey's user handle
  * @property {string} name the nickname, as checkName() allows it
  * @property {number} created ms
- * @property {'rider' | 'owner' | 'association'} role
+ * @property {'rider' | 'owner' | 'association' | 'guest'} role 'guest': a guest pass (no passkey, name 'Guest')
  * @property {boolean} backup the rider chose to back up their trips here
  * @property {number} agreed votes that agreed with what riders decided (reputation, see review.js)
  * @property {number} disagreed votes that did not
@@ -42,6 +49,8 @@ import { ok, refuse } from './reply.js';
  * @property {string[]} sugs the ways it suggested (until the owner resets that line or the account is deleted)
  * @property {string[]} creds its passkeys' ids
  * @property {string[]} sessions the hashes of its sessions, oldest first
+ * @property {string[]} [routes] ids of the taxi routes it sent (coverage.js), once it sent one
+ * @property {string[]} [asks] the cells it asked for routes in (coverage.js), once it asked
  */
 
 /**
@@ -67,6 +76,7 @@ import { ok, refuse } from './reply.js';
  */
 
 /** @typedef {{ acct: string, exp: number }} Session */
+/** @typedef {{ exp: number }} GuestNote exp: ms, when the guest pass goes unless a session of it is still live */
 
 /** At most this many accounts: a ceiling on what one free Durable Object keeps. */
 export const MAX_ACCOUNTS = 50000;
@@ -81,10 +91,14 @@ export const ACCOUNT_ID = /^[A-Za-z0-9_-]{22}$/;
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
 const HASH = /^[0-9a-f]{64}$/;
 const ACCOUNT_COUNT = 'meta:accounts';
+/** A guest pass with no session left for this long is deleted (nobody can ever use it again: it has no passkey). */
+export const GUEST_KEPT_MS = 180 * 24 * 60 * MINUTE;
+export const GUEST_NOTE = 'gpass:';
 
 export const UNKNOWN_PASSKEY = 'This passkey is not known here. Create an account instead.';
 const TOO_SLOW = 'That took too long. Try again.';
 const FULL = 'Hamba nami cannot take new accounts right now. Try again later.';
+const TOO_MANY_GUESTS = 'Too many new guest passes from here today. Try again tomorrow.';
 
 /** @param {string} id */
 export const accountKey = id => `acct:${id}`;
@@ -94,6 +108,8 @@ const credentialKey = id => `cred:${id}`;
 const sessionKey = hash => `sess:${hash}`;
 /** @param {string} id */
 const tripsKey = id => `trips:${id}`;
+/** @param {string} id */
+const guestNoteKey = id => GUEST_NOTE + id;
 
 /**
  * @param {Account} account
@@ -113,6 +129,30 @@ export function toMe(account) {
 
 /** @param {Storage} storage @returns {Promise<number>} */
 const accountCount = async storage => (await storage.get(ACCOUNT_COUNT)) || 0;
+
+/**
+ * A new account with nothing in it yet.
+ * @param {string} id
+ * @param {string} name
+ * @param {Account['role']} role
+ * @param {boolean} backup
+ * @param {number} now
+ * @returns {Account}
+ */
+const blankAccount = (id, name, role, backup, now) => ({
+  id,
+  name,
+  created: now,
+  role,
+  backup,
+  agreed: 0,
+  disagreed: 0,
+  blocked: false,
+  voted: [],
+  sugs: [],
+  creds: [],
+  sessions: [],
+});
 
 /* ---------- sessions ---------- */
 
@@ -142,6 +182,7 @@ export async function resolveSession(storage, hash, now) {
   await storage.put(key, { acct: session.acct, exp });
   await forgetExpiry(storage, key, session.exp);
   await expireAt(storage, key, exp, now);
+  if (account.role === 'guest') await noteGuest(storage, account.id, exp, now);
   return { account, renew: true };
 }
 
@@ -192,17 +233,106 @@ export async function signOut(storage, hash) {
   return ok({ ok: true }, 'clear');
 }
 
+/**
+ * End every session of an account (a guest pass that just became a rider's account: its old token is gone from the
+ * phone). The caller writes the account.
+ * @param {Storage} storage
+ * @param {Account} account changed in place
+ */
+async function endSessions(storage, account) {
+  /** @type {Map<string, Session>} */
+  const held = await getMany(storage, account.sessions.map(sessionKey));
+  for (const [key, session] of held) await forgetExpiry(storage, key, session.exp);
+  await deleteMany(storage, held.keys());
+  account.sessions = [];
+}
+
+/* ---------- guest passes ---------- */
+
+/**
+ * Note when a guest pass goes: GUEST_KEPT_MS after its newest session runs out (the alarm then checks again).
+ * @param {Storage} storage
+ * @param {string} id
+ * @param {number} sessionEnd ms, when the guest's newest session runs out
+ * @param {number} now
+ */
+export async function noteGuest(storage, id, sessionEnd, now) {
+  await forgetGuestNote(storage, id);
+  const exp = sessionEnd + GUEST_KEPT_MS;
+  await storage.put(guestNoteKey(id), /** @type {GuestNote} */ ({ exp }));
+  await expireAt(storage, guestNoteKey(id), exp, now);
+}
+
+/**
+ * Forget the note of a guest pass (it became a rider's account, or it is being deleted).
+ * @param {Storage} storage
+ * @param {string} id
+ */
+async function forgetGuestNote(storage, id) {
+  /** @type {GuestNote | undefined} */
+  const note = await storage.get(guestNoteKey(id));
+  if (!note) return;
+  await storage.delete(guestNoteKey(id));
+  await forgetExpiry(storage, guestNoteKey(id), note.exp);
+}
+
+/**
+ * When the newest live session of an account runs out, or 0 when it has none left.
+ * @param {Storage} storage
+ * @param {Account} account
+ * @param {number} now
+ */
+export async function lastSessionEnd(storage, account, now) {
+  /** @type {Map<string, Session>} */
+  const held = await getMany(storage, account.sessions.map(sessionKey));
+  return Math.max(0, ...[...held.values()].map(session => session.exp).filter(exp => exp > now));
+}
+
+/**
+ * POST /api/guest: a guest pass for a phone without a session (a rider without an account rates a route). A phone
+ * with a valid session (guest or rider) gets nothing new: its own account back.
+ * @param {Storage} storage
+ * @param {{ hash: string | null, newHash: string, client: string }} input hash: the session the phone sent;
+ *   newHash: the hash of the token the Worker will send if a guest pass is made; client: the connection's id
+ * @param {number} now
+ * @returns {Promise<Reply>}
+ */
+export async function startGuest(storage, { hash, newHash, client }, now) {
+  const session = await resolveSession(storage, hash, now);
+  if (session) return ok({ me: toMe(session.account) }, session.renew ? 'renew' : undefined);
+  const count = await accountCount(storage);
+  if (count >= MAX_ACCOUNTS) return refuse(503, FULL);
+  if (await useOnce(storage, 'guest', client, now)) return refuse(429, TOO_MANY_GUESTS);
+  const account = blankAccount(toBase64url(randomBytes(16)), 'Guest', 'guest', false, now);
+  await storage.put(ACCOUNT_COUNT, count + 1);
+  await startSession(storage, account, newHash, now);
+  await noteGuest(storage, account.id, now + SESSION_MS, now);
+  return ok({ me: toMe(account) }, 'set');
+}
+
+/**
+ * The guest pass this session belongs to, or null (no session, or a rider's).
+ * @param {Storage} storage
+ * @param {string | null | undefined} hash
+ * @param {number} now
+ * @returns {Promise<Account | null>}
+ */
+export async function guestOf(storage, hash, now) {
+  const session = await resolveSession(storage, hash, now);
+  return session && session.account.role === 'guest' ? session.account : null;
+}
+
 /* ---------- challenges ---------- */
 
 /**
- * @typedef {{ kind: 'reg', name: string, backup: boolean, userId: string, exp: number }
- *   | { kind: 'login', exp: number }} Challenge
+ * @typedef {{ kind: 'reg', name: string, backup: boolean, userId: string, guest?: boolean, exp: number }
+ *   | { kind: 'login', exp: number }} Challenge guest: userId is the phone's guest pass, which becomes the account
  */
 
 /**
  * Give out a new challenge: 32 random bytes, valid for CHALLENGE_MS.
  * @param {Storage} storage
- * @param {{ kind: 'reg', name: string, backup: boolean, userId: string } | { kind: 'login' }} record
+ * @param {{ kind: 'reg', name: string, backup: boolean, userId: string, guest?: boolean } | { kind: 'login' }} record
  * @param {number} now
  * @returns {Promise<string>} base64url
  */
@@ -237,23 +367,26 @@ async function takeChallenge(storage, challenge, kind, now) {
 /* ---------- making an account ---------- */
 
 /**
- * POST /api/auth/register/options: the options for navigator.credentials.create, binary fields as base64url.
+ * POST /api/auth/register/options: the options for navigator.credentials.create, binary fields as base64url. On a
+ * phone with a guest pass the passkey is made for the guest pass's id, so the pass becomes the account.
  * @param {Storage} storage
- * @param {{ name: unknown, backup: unknown, client: string, rpId: string }} input client: the connection's id
+ * @param {{ name: unknown, backup: unknown, client: string, rpId: string, hash?: string | null }} input client: the
+ *   connection's id; hash: the session the phone sent
  * @param {number} now
  * @returns {Promise<Reply>}
  */
-export async function registerOptions(storage, { name, backup, client, rpId }, now) {
+export async function registerOptions(storage, { name, backup, client, rpId, hash }, now) {
   const checked = checkName(name);
   if ('error' in checked) return refuse(400, checked.error);
   if ((await accountCount(storage)) >= MAX_ACCOUNTS) return refuse(503, FULL);
   if (await useOnce(storage, 'register', client, now)) {
     return refuse(429, 'Too many new accounts from this connection. Try again in an hour.');
   }
-  const userId = toBase64url(randomBytes(16));
+  const guest = await guestOf(storage, hash, now);
+  const userId = guest ? guest.id : toBase64url(randomBytes(16));
   const challenge = await newChallenge(
     storage,
-    { kind: 'reg', name: checked.name, backup: backup === true, userId },
+    { kind: 'reg', name: checked.name, backup: backup === true, userId, ...(guest ? { guest: true } : {}) },
     now,
   );
   return ok({
@@ -271,7 +404,9 @@ export async function registerOptions(storage, { name, backup, client, rpId }, n
 }
 
 /**
- * POST /api/auth/register/verify: check the new passkey, make the account and sign it in.
+ * POST /api/auth/register/verify: check the new passkey, make the account and sign it in. When the options were for
+ * the phone's guest pass, the guest pass becomes this account: same id, votes and reputation, now with the passkey,
+ * the nickname and the role 'rider'.
  * @param {Storage} storage
  * @param {{ credential: any, origin: string, rpId: string, newHash: string }} input newHash: the hash of the
  *   session token the Worker will send in the cookie
@@ -290,25 +425,25 @@ export async function registerVerify(storage, { credential, origin, rpId, newHas
   const credKey = credentialKey(passkey.credentialId);
   if (await storage.get(credKey)) return refuse(409, 'This passkey already has an account. Sign in instead.');
   const count = await accountCount(storage);
-  if (count >= MAX_ACCOUNTS) return refuse(503, FULL);
-  // the id is 16 random bytes: a clash is not expected in the life of the universe, but never overwrite an account
-  if (await storage.get(accountKey(challenge.userId))) return refuse(400, TOO_SLOW);
+  /** @type {Account | undefined} */
+  const existing = await storage.get(accountKey(challenge.userId));
+  const fromGuest = !!existing && challenge.guest === true && existing.role === 'guest';
+  // a new id is 16 random bytes: a clash is not expected in the life of the universe, but never overwrite an account
+  // (nor a guest pass that became an account on another try meanwhile)
+  if (existing && !fromGuest) return refuse(400, TOO_SLOW);
+  if (!fromGuest && count >= MAX_ACCOUNTS) return refuse(503, FULL);
 
   /** @type {Account} */
-  const account = {
-    id: challenge.userId,
-    name: challenge.name,
-    created: now,
-    role: 'rider',
-    backup: challenge.backup,
-    agreed: 0,
-    disagreed: 0,
-    blocked: false,
-    voted: [],
-    sugs: [],
-    creds: [passkey.credentialId],
-    sessions: [],
-  };
+  const account = existing || blankAccount(challenge.userId, challenge.name, 'rider', challenge.backup, now);
+  // the guest pass's old session ends: the phone gets the account's new one; a rider's account is never tidied away
+  if (existing) {
+    await endSessions(storage, account);
+    await forgetGuestNote(storage, account.id);
+  }
+  account.name = challenge.name;
+  account.role = 'rider';
+  account.backup = challenge.backup;
+  account.creds = [passkey.credentialId];
   /** @type {Passkey} */
   const stored = {
     acct: account.id,
@@ -318,7 +453,7 @@ export async function registerVerify(storage, { credential, origin, rpId, newHas
     transports: passkey.transports,
     created: now,
   };
-  await storage.put({ [credKey]: stored, [ACCOUNT_COUNT]: count + 1 });
+  await storage.put(fromGuest ? { [credKey]: stored } : { [credKey]: stored, [ACCOUNT_COUNT]: count + 1 });
   await startSession(storage, account, newHash, now);
   return ok({ me: toMe(account) }, 'set');
 }
@@ -345,7 +480,7 @@ export async function loginOptions(storage, { client, rpId }, now) {
 
 /**
  * POST /api/auth/login/verify: check the signature with the passkey we keep and sign the account in. A blocked
- * account can still sign in (to delete its data).
+ * account can still sign in (to delete its data). A guest pass on the phone is handed over by community.js.
  * @param {Storage} storage
  * @param {{ credential: any, origin: string, rpId: string, newHash: string }} input
  * @param {number} now
@@ -467,6 +602,7 @@ export async function forgetAccount(storage, account) {
     tripsKey(account.id),
     accountKey(account.id),
   ]);
+  await forgetGuestNote(storage, account.id);
   await forgetRates(storage, account.id);
   await storage.put(ACCOUNT_COUNT, Math.max(0, (await accountCount(storage)) - 1));
 }

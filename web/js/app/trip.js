@@ -17,8 +17,11 @@
  * @property {LngLat[]} geom the path of the step
  * @property {string} [off] where to get off (ride steps)
  * @property {string} [line] taxi line id (ride steps)
+ * @property {string[]} [lines] every taxi line a rider could get into on this step (ride steps; any of them will do)
  * @property {Sureness} [status] how sure we are of the taxi line (ride steps; Go mode shows it on a badge)
  * @property {boolean} [warned] "Get off soon" was shown (set in Go mode)
+ * @property {number} [fixes] good GPS fixes while riding this taxi (Go mode counts them, for the rating after the trip)
+ * @property {number} [onLine] how many of them were on the taxi line
  */
 
 /** A place name without the words that make it long ("Taxi Rank", "pick-up", "(Warwick ranks)"). */
@@ -191,6 +194,7 @@ export function buildSteps(o, destination, { rankName, landmark, statusOf }) {
       geom,
       kind: 'ride',
       line: leg.line,
+      lines: leg.lines && leg.lines.length ? leg.lines : [leg.line],
       status: statusOf(leg),
     });
     if (next && next.t === 'ride') {

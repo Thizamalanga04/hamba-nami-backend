@@ -1,6 +1,6 @@
 /* The owner dashboard's frame: the menu on the left, and which screen ("view") shows.
-     - Each view has its own web address ending (#overview, #scan, #routes, #reviews, #feedback, #access), so the
-       browser's Back button moves between them and the rider app can link straight to one.
+     - Each view has its own web address ending (#overview, #coverage, #scan, #routes, #prices, #reviews,
+       #feedback, #access), so the browser's Back button moves between them and the rider app can link straight to one.
      - Wide screens keep the menu on the left (#rail). Phones get a menu button at the top left that opens the same
        menu from the left (#drawer, a <dialog>: focus stays inside while it is open, Escape closes it).
      - The owner-access chip says how this page acts as the owner (signed in, key on this phone, or locked).
@@ -10,15 +10,17 @@ import { $ } from '../shared/dom.js';
 import { resizeMap, startMap } from './ownermap.js';
 import { handleMapTap } from './tapmode.js';
 
-/** @typedef {'overview' | 'scan' | 'routes' | 'reviews' | 'feedback' | 'access'} View */
+/** @typedef {'overview' | 'coverage' | 'scan' | 'routes' | 'prices' | 'reviews' | 'feedback' | 'access'} View */
 /** @typedef {'checking' | 'account' | 'key' | 'locked'} AccessStatus */
-/** @typedef {'route' | 'routes' | 'review' | 'feedback'} MapSlot */
+/** @typedef {'route' | 'routes' | 'review' | 'feedback' | 'coverage'} MapSlot */
 
 /** Each view's name, for the browser tab. */
 const TITLES = /** @type {Record<View, string>} */ ({
   overview: 'Overview',
+  coverage: 'Coverage',
   scan: 'Scan a permit',
   routes: 'Published routes',
+  prices: 'Prices',
   reviews: 'Rider reviews',
   feedback: 'Feedback',
   access: 'Owner access',
@@ -31,6 +33,7 @@ const MAP_HOMES = /** @type {Record<MapSlot, View>} */ ({
   routes: 'routes',
   review: 'reviews',
   feedback: 'feedback',
+  coverage: 'coverage',
 });
 
 /** What the chip says for each way in: long on the rail, short in the phone's top bar. */
@@ -206,7 +209,7 @@ export function hideMapIn(slot) {
   mapWanted.delete(slot);
   const place = $(`slot-${slot}`);
   if (place.contains($('mapband'))) $('mapPark').append($('mapband'));
-  if (slot !== 'route' && slot !== 'review') place.hidden = true;
+  if (slot !== 'route' && slot !== 'review' && slot !== 'coverage') place.hidden = true;
 }
 
 /** @param {MapSlot} slot */

@@ -2,11 +2,13 @@
    the estimated taxi lines (faint grey), the published routes (mint), a line riders voted on (gold) with the other
    ways they suggested (one colour each, labelled "Way 1", "Way 2"...), the way back (dashed), the route being drawn
    (bright green, gold where it uses roads the permit does not list), a spot a rider's feedback points at (red), and
-   the start, end and map points on top. The page hands over a fresh MapView after every change; this file only
+   the start, end and map points on top, and a taxi route a rider recorded and sent (Coverage: blue, a green dot where
+   they got in, a red one where they got out). The page hands over a fresh MapView after every change; this file only
    draws it. The map is made the first time a screen needs it, and moves with its box (#mapband) from screen to
    screen (shell.js): it is resized when its box changes size, and a "show these points" asked for while the box was
-   hidden is done once it can be seen. */
-import { bounds, collection, createMap, lineFeature, pointFeature } from '../shared/mapkit.js';
+   hidden is done once it can be seen. Riders send routes from all of South Africa, but our street map only covers
+   Durban: for a route outside it the map lets go of Durban and shows the line on the plain background. */
+import { MAP_BOUNDS, bounds, collection, config, createMap, lineFeature, pointFeature } from '../shared/mapkit.js';
 import { reducedMotion } from '../shared/dom.js';
 
 /** @typedef {import('../geo.js').LngLat} LngLat */
@@ -36,6 +38,7 @@ import { reducedMotion } from '../shared/dom.js';
  * @property {RouteItem[]} points map points the route must pass
  * @property {ReviewView | null} review
  * @property {LngLat | null} spot a spot from a rider's feedback
+ * @property {LngLat[] | null} [sent] a route a rider sent, open in Coverage
  */
 
 /* MapLibre paints with plain colour values, not CSS variables. These match the tokens in base.css. */
@@ -52,6 +55,7 @@ const COLOUR = {
   labelHalo: '#0f1318',
   voted: '#ffb81c', // --gold: the line riders voted on is still an estimate or a route under review
   spot: '#de3831', // --red
+  sent: '#5aa9ff', // a route a rider sent (owner.css .swatch.sent)
 };
 
 /** One colour per way riders suggested, in turn (owner.css .way-1 ... .way-5 use the same). */
@@ -72,6 +76,8 @@ const SOURCES = [
   'route',
   'off-list',
   'spot',
+  'sent',
+  'sent-ends',
   'points',
 ];
 
@@ -199,6 +205,24 @@ function addLayers() {
     paint: { 'line-color': COLOUR.offList, 'line-width': 6 },
   });
   map.addLayer({
+    id: 'sent',
+    type: 'line',
+    source: 'sent',
+    layout: round,
+    paint: { 'line-color': COLOUR.sent, 'line-width': 5, 'line-opacity': 0.95 },
+  });
+  map.addLayer({
+    id: 'sent-ends',
+    type: 'circle',
+    source: 'sent-ends',
+    paint: {
+      'circle-radius': 8,
+      'circle-color': ['match', ['get', 'kind'], 'from', COLOUR.start, COLOUR.end],
+      'circle-stroke-color': COLOUR.label,
+      'circle-stroke-width': 2.5,
+    },
+  });
+  map.addLayer({
     id: 'spot',
     type: 'circle',
     source: 'spot',
@@ -314,6 +338,12 @@ export function drawMap(view) {
     ways.map(way => pointFeature(middleOf(way.coords), { colour: wayColour(way.n), label: `Way ${way.n}` })),
   );
   show('spot', view.spot ? [pointFeature(view.spot)] : []);
+  const sent = view.sent?.length ? view.sent : null;
+  show('sent', sent ? [lineFeature(sent)] : []);
+  show(
+    'sent-ends',
+    sent ? [pointFeature(sent[0], { kind: 'from' }), pointFeature(sent[sent.length - 1], { kind: 'to' })] : [],
+  );
 
   /** @type {import('geojson').Feature[]} */
   const points = [];
@@ -335,7 +365,30 @@ export function fitTo(points) {
     return;
   }
   pendingFit = null;
-  map.fitBounds(box, { padding: 40, maxZoom: 15.5, duration: reducedMotion() ? 0 : 600 });
+  const outside = !points.every(inStreetMap);
+  if (outside !== roaming) letGoOfDurban(outside);
+  map.fitBounds(box, { padding: 40, maxZoom: 15.5, duration: reducedMotion() || outside ? 0 : 600 });
+}
+
+/** The map has let go of Durban, to show a route from elsewhere in South Africa. */
+let roaming = false;
+
+/**
+ * Is this point on our own street map (Durban)? Outside it the map has no streets, only the plain background.
+ * @param {number[]} p [lng, lat]
+ */
+export const inStreetMap = p =>
+  p[0] >= MAP_BOUNDS[0][0] && p[0] <= MAP_BOUNDS[1][0] && p[1] >= MAP_BOUNDS[0][1] && p[1] <= MAP_BOUNDS[1][1];
+
+/**
+ * Let the map move anywhere and zoom out far (true), or keep it on Durban, where our streets are (false).
+ * @param {boolean} free
+ */
+function letGoOfDurban(free) {
+  roaming = free;
+  map.setMinZoom(free ? 4 : 9);
+  // a map from another site (config.js MAP_STYLE_URL) was never held to Durban
+  if (!config().MAP_STYLE_URL) map.setMaxBounds(free ? null : MAP_BOUNDS);
 }
 
 /**

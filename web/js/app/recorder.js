@@ -3,7 +3,7 @@
    The team uses them to confirm or redraw the ESTIMATED taxi lines. Pure functions: tested in tests/web/recorder.test.js. */
 import { dist } from '../geo.js';
 import { escapeHTML } from '../shared/html.js';
-import { RECORDING } from './config.js';
+import { RATING, RECORDING } from './config.js';
 
 /** A GPS fix kept in a recording: [longitude, latitude, accuracy in metres, time in ms]. @typedef {[number, number, number, number]} Fix */
 
@@ -154,4 +154,68 @@ export function toGPX(rec) {
     '</trkseg></trk></gpx>',
     '',
   ].join('\n');
+}
+
+/* ---------- how far a ride kept to a taxi line (for the rating after a trip) ---------- */
+
+/**
+ * Metres from a point to the nearest point of a path (flat Earth around the point: fine for tens of metres).
+ * @param {number[]} p [lng, lat]
+ * @param {number[][]} path
+ */
+export function distToPath(p, path) {
+  const kx = 111320 * Math.cos((p[1] * Math.PI) / 180);
+  const ky = 110540;
+  let best = Infinity;
+  for (let i = 0; i < path.length; i++) {
+    const a = path[i];
+    const b = path[i + 1] || a;
+    const ax = (a[0] - p[0]) * kx;
+    const ay = (a[1] - p[1]) * ky;
+    const dx = (b[0] - a[0]) * kx;
+    const dy = (b[1] - a[1]) * ky;
+    const len = dx * dx + dy * dy;
+    const t = len ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len)) : 0;
+    best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+  }
+  return best;
+}
+
+/**
+ * Count one GPS fix taken while the rider sat in a taxi: was it on the taxi line's path? Only this count is kept,
+ * never the place itself.
+ * @param {{ fixes?: number, onLine?: number }} tally the ride step
+ * @param {{ longitude: number, latitude: number, accuracy: number }} coords
+ * @param {number[][]} path the taxi line
+ */
+export function countFix(tally, coords, path) {
+  if (!(coords.accuracy <= RATING.maxAccuracy) || path.length < 2) return;
+  tally.fixes = (tally.fixes || 0) + 1;
+  if (distToPath([coords.longitude, coords.latitude], path) <= RATING.onLineM) tally.onLine = (tally.onLine || 0) + 1;
+}
+
+/**
+ * The share of a ride's GPS fixes that were on the taxi line (0 to 1, two decimals), or undefined when the phone
+ * had too few fixes to say.
+ * @param {{ fixes?: number, onLine?: number }} tally
+ */
+export function onLineShare(tally) {
+  const fixes = tally.fixes || 0;
+  if (fixes < RATING.minFixes) return undefined;
+  return Math.round(((tally.onLine || 0) / fixes) * 100) / 100;
+}
+
+/**
+ * At most `max` points of a track, evenly spread, keeping the first and the last (a long ride has more fixes than
+ * the server takes).
+ * @template T
+ * @param {T[]} pts
+ * @param {number} max
+ * @returns {T[]}
+ */
+export function thinTrack(pts, max) {
+  if (pts.length <= max) return pts.slice();
+  const out = [];
+  for (let k = 0; k < max; k++) out.push(pts[Math.round((k * (pts.length - 1)) / (max - 1))]);
+  return out;
 }

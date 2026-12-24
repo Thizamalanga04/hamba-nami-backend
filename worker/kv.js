@@ -4,6 +4,7 @@
      - records that run out (passkey challenges, sessions, rate-limit counters) and the alarm that tidies them away;
      - rate limits ("at most 10 new accounts an hour from one connection");
      - random ids and keys that sort by time. */
+import { LIMITS } from '../web/js/shared/community-rules.js';
 import { randomBytes } from './auth.js';
 
 /**
@@ -150,8 +151,8 @@ function endOf(key, record) {
  * Delete the records whose time is up.
  * @param {Storage} storage
  * @param {number} now
- * @returns {Promise<{ more: boolean, waiting: boolean }>} more: the batch was full (more may be due now);
- *   waiting: notes for later remain
+ * @returns {Promise<{ more: boolean, waiting: boolean, gone: string[] }>} more: the batch was full (more may be due
+ *   now); waiting: notes for later remain; gone: the keys of the records deleted
  */
 export async function tidyExpired(storage, now) {
   const due = await storage.list({ start: EXPIRY, end: EXPIRY + timeKey(now + 1), limit: TIDY_BATCH });
@@ -160,7 +161,7 @@ export async function tidyExpired(storage, now) {
   const over = targets.filter(key => records.has(key) && endOf(key, records.get(key)) <= now);
   await deleteMany(storage, [...due.keys(), ...over]);
   const waiting = (await storage.list({ prefix: EXPIRY, limit: 1 })).size > 0;
-  return { more: due.size === TIDY_BATCH, waiting };
+  return { more: due.size === TIDY_BATCH, waiting, gone: over };
 }
 
 /* ---------- rate limits ---------- */
@@ -177,6 +178,12 @@ export const RATES = Object.freeze({
   suggest: { max: 10, window: DAY },
   /** feedback from one connection */
   feedback: { max: 20, window: DAY },
+  /** new guest passes from one connection */
+  guest: { max: LIMITS.guestsPerClientPerDay, window: DAY },
+  /** taxi routes sent by one account */
+  route: { max: LIMITS.routesPerAccountPerDay, window: DAY },
+  /** asks for routes from one account */
+  ask: { max: LIMITS.asksPerAccountPerDay, window: DAY },
 });
 
 /** @typedef {keyof typeof RATES} RateName */

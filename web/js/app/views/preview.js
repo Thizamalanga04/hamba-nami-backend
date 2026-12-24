@@ -1,7 +1,7 @@
 /* Route preview: the best way to go (number of taxis, where to stand, which taxi), the other options, Share and Go. */
 import { $ } from '../../shared/dom.js';
 import { html, icon, nothing, setHTML } from '../../shared/html.js';
-import { openSearch, selectOption, swap } from '../actions.js';
+import { openPick, openSearch, selectOption, swap } from '../actions.js';
 import { fitTrip } from '../camera.js';
 import { startGPS } from '../gps.js';
 import { isMapReady } from '../mapview.js';
@@ -11,8 +11,13 @@ import { registerView } from '../render.js';
 import { S } from '../state.js';
 import { statusBadge } from '../status.js';
 import { changesText, PREFERENCES, rides, summary, towardText, tripIcons } from '../trip.js';
+import { fareWords, legLines, PRICE_SOON, rand, stepFare, tripFare } from '../fares.js';
 
 /** @typedef {import('../../planner.js').Option} Option */
+
+/** Said when location is on but outside the area, and no start is chosen. */
+export const OUTSIDE_START =
+  'You are outside the area Hamba nami knows. Pick where you start on the map, or search a start place.';
 
 /** The trip as a row of icons. `mini` is the small version in the list of other routes. */
 function strip(/** @type {Option} */ o, mini = false) {
@@ -39,12 +44,39 @@ function viaHTML(/** @type {Option} */ o) {
   return html`${parts.map((p, i) => html`${i ? '. ' : ''}${p}`)}.`;
 }
 
+/**
+ * What each taxi costs, icon first: "R 18" once the owner confirmed the price with the association, else "Price: coming
+ * soon"; with two taxis or more, "R 36 in all" only when every one of them has a confirmed price.
+ */
+function faresList(/** @type {Option} */ o) {
+  if (o.walkOnly) return nothing;
+  const r = rides(o);
+  const rows = r.map((leg, i) => {
+    const fare = stepFare(legLines(leg));
+    return html`<li class="fare ${fare ? 'known' : 'soon'}">
+      ${icon('coin')}<span
+        >${r.length > 1 ? html`<span class="fare-who">Taxi ${i + 1} ·</span> ` : nothing}${
+          fare ? html`<b>${fareWords(fare)}</b>` : PRICE_SOON
+        }</span
+      >
+    </li>`;
+  });
+  const total = r.length > 1 ? tripFare(o) : null;
+  return html`${rows}${
+    total === null
+      ? nothing
+      : html`<li class="fare total">${icon('coin')}<span><b>${rand(total)} in all</b></span></li>`
+  }`;
+}
+
 function renderBest(/** @type {Option} */ o) {
   const r = rides(o);
   $('total').textContent = o.walkOnly ? '' : String(r.length);
   $('total-unit').textContent = o.walkOnly ? 'Walk there' : r.length === 1 ? 'taxi' : 'taxis';
   $('count').textContent = o.walkOnly ? '' : changesText(o);
   setHTML($('via'), viaHTML(o));
+  $('fares').hidden = !!o.walkOnly;
+  setHTML($('fares'), faresList(o));
   // How sure the route is: as sure as its least sure taxi (a CHECK warning wins), always said (owner rule). It sits on
   // the first line, beside "1 taxi", so it shows on every screen without scrolling, above Save, Share and Go now.
   const sure = routeStatus(o);
@@ -105,6 +137,19 @@ function renderAlternatives() {
 function renderNoRoute() {
   const card = $('noroute');
   const O = origin();
+  if (!O && S.gps === 'outside') {
+    // location is on, but the rider is outside the area: "turn on location" would not help
+    setHTML(
+      card,
+      html`<h2 class="card-title">Where are you starting?</h2>
+        <p>${OUTSIDE_START}</p>
+        <div class="btn-row stack">
+          <button type="button" class="btn ghost" id="nrPick" data-action="pick-from">${icon('pin')}Choose on map</button>
+          <button type="button" class="btn solid" id="nrSearch" data-action="search-from">${icon('search')}Search start</button>
+        </div>`,
+    );
+    return;
+  }
   if (!O) {
     setHTML(
       card,
@@ -193,6 +238,9 @@ export const previewActions = {
   },
   'no-route-gps'() {
     startGPS(true);
+  },
+  'pick-from'() {
+    openPick('from', 'preview');
   },
   /** Show the whole trip again after moving the map. */
   'fit-trip'() {

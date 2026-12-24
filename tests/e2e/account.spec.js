@@ -342,7 +342,7 @@ test('guest menu: what an account gives; Escape, a tap beside it and Back close 
     await expect(menu(page)).toBeVisible();
   };
   await open();
-  await expect(menu(page)).toContainText('Log in to vote on routes and back up your trips');
+  await expect(menu(page)).toContainText('Log in to back up your trips');
   await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeFocused();
   await expect(menu(page).getByRole('button', { name: 'Profile & settings' })).toHaveCount(0);
   expect(await axe(page), 'guest menu').toEqual([]);

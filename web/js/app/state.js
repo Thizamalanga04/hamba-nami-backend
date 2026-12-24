@@ -6,7 +6,7 @@ import { isFresh } from './recorder.js';
 /** @typedef {import('../geo.js').LngLat} LngLat */
 /** @typedef {import('../planner.js').Network} Network */
 /** @typedef {import('../planner.js').Option} Option */
-/** @typedef {'home' | 'search' | 'pick' | 'preview' | 'ride' | 'review'} View */
+/** @typedef {'home' | 'search' | 'pick' | 'preview' | 'ride' | 'review' | 'record'} View */
 /** @typedef {'to' | 'from' | 'home' | 'work'} Purpose what a search or a map pick is choosing */
 /** @typedef {'off' | 'asking' | 'on' | 'outside' | 'denied' | 'unsupported'} GpsState */
 /** @typedef {'change' | 'walk' | 'short'} Preference */
@@ -20,11 +20,12 @@ import { isFresh } from './recorder.js';
  */
 
 /**
- * The signed-in rider, as GET /api/me describes them; null for a guest.
+ * The signed-in rider, as GET /api/me describes them; null for a guest. A guest pass (role 'guest', see S.guest) is
+ * never kept here: the app treats it as not signed in.
  * @typedef {object} Me
  * @property {string} name the nickname they chose
  * @property {string} since when they joined, 'YYYY-MM'
- * @property {'rider' | 'owner' | 'association'} role
+ * @property {'rider' | 'owner' | 'association' | 'guest'} role
  * @property {boolean} backup their trips are backed up to their account
  * @property {number} votes how many lines they voted on
  * @property {number} agreed votes that agreed with what riders decided
@@ -54,6 +55,8 @@ function loadSaved() {
   if (isPlace(saved.work)) places.work = saved.work;
   const recent = storage.get('recent', [], Array.isArray).filter(isPlace).slice(0, 8);
   if (!isFresh(storage.get('lastRide', null), Date.now())) storage.remove('lastRide');
+  // a taxi route the rider recorded and kept to send later (views/record.js): gone after a week like a ride
+  if (!isFresh(storage.get('keptRoute', null), Date.now())) storage.remove('keptRoute');
   return { places, recent, pref: storage.get('pref', /** @type {Preference} */ ('change'), isPreference) };
 }
 
@@ -74,10 +77,14 @@ export const S = {
   places: null,
   /** @type {Record<string, LineReview>} what riders decided about each line (peer review), by line id */
   reviews: {},
+  /** @type {Record<string, number>} confirmed prices in cents, by line id (GET /api/lines "fares"; fares.js) */
+  fares: {},
 
   /* the rider */
   /** @type {Me | null} signed in (null: a guest) */
   me: null,
+  /** this phone has an anonymous guest pass (a guest who rated a route, sent a route or asked for routes) */
+  guest: false,
   /** @type {import('../shared/community-rules.js').Trip[]} trips started and saved (tripsui.js loads them) */
   trips: [],
 
@@ -194,6 +201,8 @@ export const RIDER_KEYS = [
   'pref',
   'rec',
   'lastRide',
+  'keptRoute',
+  'asked',
   'reports',
   'tip',
   'errors',

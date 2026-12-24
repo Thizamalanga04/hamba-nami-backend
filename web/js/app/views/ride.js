@@ -2,8 +2,8 @@
    arrow button. "Get off soon" is shown, buzzed, chimed and read out before your stop. Each taxi step says how sure
    its line is (ESTIMATED ROUTE, CONFIRMED BY RIDERS, FROM A TAXI PERMIT, or CHECK).
    While you ride: the screen stays on, one short ad may show once, and the ride is recorded only if you said yes.
-   At the end: "Did the taxi go this way?" counts as a rider's vote (peer review, views/review.js); a recorded ride
-   can be sent as the right way for riders to vote on. */
+   At the end: "How was the route?" (rate.js), Good or Bad for each taxi ridden, counts as a vote (peer review,
+   views/review.js), from a guest too; a recorded ride can be sent as the right way for riders to vote on. */
 import { dist } from '../../geo.js';
 import { say } from '../../shared/announce.js';
 import { $, download, vibrate } from '../../shared/dom.js';
@@ -13,7 +13,7 @@ import { checkTrack } from '../../shared/community-rules.js';
 import { api } from '../../shared/api.js';
 import { html, icon, nothing, setHTML } from '../../shared/html.js';
 import { toast } from '../../shared/toast.js';
-import { isSignedIn, requireSignIn } from '../account.js';
+import { requireSignIn } from '../account.js';
 import { followRider, fitTo, levelCamera } from '../camera.js';
 import { DISTANCE, RECORDING, TIMING } from '../config.js';
 import { rankName } from '../mapview.js';
@@ -21,14 +21,17 @@ import { closest } from '../../search.js';
 import { back, focusOnOpen, go, onLeave } from '../nav.js';
 import { lineById, setLineReview, stepStatus } from '../planning.js';
 import { flushRender, invalidate, registerView } from '../render.js';
-import { addFix, addReport, finishRecording, newRecording, toGPX } from '../recorder.js';
+import { fareWords, PRICE_SOON, priceTag, stepFare } from '../fares.js';
+import { LOGGED_OUT, rateTaxis } from '../rate.js';
+import { addFix, addReport, countFix, finishRecording, newRecording, onLineShare, toGPX } from '../recorder.js';
+import { keepScreenOn } from '../screenon.js';
 import { is } from '../../shared/storage.js';
 import { S, storage } from '../state.js';
 import { noteTripStarted } from '../tripsui.js';
 import { spokenStatus, statusBadge } from '../status.js';
 import { buildSteps, rides, shortName } from '../trip.js';
 import { reframe } from './preview.js';
-import { castVote, fromTo, openReviewLine, SIGN_IN_TO_VOTE, wordsFor } from './review.js';
+import { openReviewLine, wordsFor } from './review.js';
 
 /** @typedef {import('../trip.js').Step} Step */
 
@@ -83,17 +86,18 @@ async function startRide() {
 }
 
 /**
- * The rider's answer to "Did the taxi go this way?" when Go mode asked it on arriving (null: not sure), used once Go
- * mode is left; undefined when it was not asked.
- * @type {'yes' | 'no' | null | undefined}
+ * The rider's rating of the route when Go mode asked on arriving, used once Go mode is left; undefined when it was
+ * not asked.
+ * @type {import('../rate.js').Rating | undefined}
  */
 let answeredOnArrival;
 
 /** Leaving Go mode (Back, End, or arriving). */
 function finishRide() {
   const rec = S.ride.rec;
-  // the taxi this ride was on, if the rider got as far as sitting in it, and whether they were asked about it yet
-  const taxi = riddenTaxi();
+  // the taxis this ride was on, if the rider got as far as sitting in one, and whether they were asked about them yet
+  const taxis = riddenTaxis();
+  const onlyTaxi = S.ride.steps.filter(s => s.kind === 'ride').length === 1;
   const answered = answeredOnArrival;
   answeredOnArrival = undefined;
   S.ride.rec = null;
@@ -106,96 +110,64 @@ function finishRide() {
   reframe();
   const kept = rec ? finishRecording(rec, Date.now()) : null;
   if (kept) storage.set('lastRide', kept);
-  afterRide(taxi, answered, kept);
+  afterRide(taxis, onlyTaxi, answered, kept);
 }
 onLeave('ride', finishRide);
 
 /**
- * The first taxi of the trip, once the rider has been in it (Go mode has moved past its step), with whether it was the
- * only taxi: only then is a recording of the ride the path of that one line.
- * @returns {{ line: string, only: boolean } | null}
+ * The taxis of the trip the rider has been in (Go mode has moved past their step), each once, with the share of the
+ * GPS fixes on its line while riding it (only that number, never a place).
+ * @returns {import('../rate.js').RiddenTaxi[]}
  */
-function riddenTaxi() {
-  const taxis = S.ride.steps.filter(s => s.kind === 'ride');
-  const first = S.ride.steps.findIndex(s => s.kind === 'ride');
-  if (first < 0 || S.ride.step <= first) return null;
-  const line = /** @type {string} */ (taxis[0].line);
-  return { line, only: taxis.length === 1 };
+function riddenTaxis() {
+  /** @type {import('../rate.js').RiddenTaxi[]} */
+  const taxis = [];
+  S.ride.steps.forEach((s, i) => {
+    if (s.kind !== 'ride' || !s.line || i >= S.ride.step || taxis.some(t => t.line === s.line)) return;
+    const gps = onLineShare(s);
+    const lines = s.lines || [s.line];
+    taxis.push(gps === undefined ? { line: s.line, lines } : { line: s.line, lines, gps });
+  });
+  return taxis;
 }
 
+/** Said when a guest chose Log in on the rating card. */
+const LOG_IN_TO_COUNT = 'Log in with your fingerprint to make your votes count more. Your votes stay anonymous.';
+
 /**
- * After the ride: ask about the taxi (unless asked on arriving), count the answer as the rider's vote, then offer to
- * send a recorded ride.
- * @param {{ line: string, only: boolean } | null} taxi
- * @param {'yes' | 'no' | null | undefined} answered the answer given on arriving, if it was asked then
+ * After the ride: ask how the route was (unless asked on arriving), then offer to send a recorded ride, then log in if
+ * the rider asked to.
+ * @param {import('../rate.js').RiddenTaxi[]} taxis
+ * @param {boolean} onlyTaxi the trip had one taxi: a recording of the ride is the path of that one line
+ * @param {import('../rate.js').Rating | undefined} answered the rating given on arriving, if it was asked then
  * @param {import('../recorder.js').Recording | null} kept the recorded ride, trimmed
  */
-async function afterRide(taxi, answered, kept) {
-  const answer = answered !== undefined ? answered : taxi ? await askAboutTaxi(taxi.line, false) : null;
+async function afterRide(taxis, onlyTaxi, answered, kept) {
+  const rating = answered !== undefined ? answered : taxis.length ? await rateTaxis(taxis, false) : null;
+  const first = taxis[0];
+  const answer = rating && first ? rating.answers[first.line] : undefined;
+  // the rider said another sign of the step was on their first taxi: the recording is the path of that line
+  const rode = rating && first ? rating.votedFor[first.line] : undefined;
+  const L = kept && rode && rode !== kept.line && kept.line === first.line ? lineById(rode) : null;
+  if (kept && L) {
+    kept.line = L.id;
+    kept.lineName = L.name || '';
+    storage.set('lastRide', kept);
+  }
+  if (rating && Object.values(rating.answers).includes('no')) count('wrong');
   if (answer === 'no' && kept) {
     kept.wrong = true; // a yes/no on the file, never where you are now (your destination)
     storage.set('lastRide', kept);
   }
-  if (!kept) return;
-  // the recording is the path of the line voted on only when the trip had that one taxi
-  const asWay = answer === 'no' && !!taxi && taxi.only && kept.line === taxi.line ? taxi.line : null;
-  offerSend(kept, asWay);
-}
-
-/**
- * "Did the taxi go this way?": the rider's vote on the line (rode: they were in it). Guests are not asked to log in
- * here (they just arrived); their answer stays on the phone and a Log in button can make it count.
- * @param {string} lineId
- * @param {boolean} atTheEnd the trip is done (else the rider ended Go mode after the taxi, before the end)
- * @returns {Promise<'yes' | 'no' | null>} null: not sure, or put away
- */
-async function askAboutTaxi(lineId, atTheEnd) {
-  const L = lineById(lineId);
-  const answer = await openDialog({
-    title: atTheEnd ? 'You have arrived' : 'Your taxi ride',
-    body: html`<p class="ask">Did the taxi go this way?</p>
-      ${
-        L
-          ? html`<p class="ask-line">
-            ${icon('taxi')}<span>${fromTo(L)}${
-              L.via && L.via.length ? html`<small>Via ${L.via.slice(0, 3).join(', ')}</small>` : nothing
-            }</span>
-          </p>`
-          : nothing
-      }
-      <p class="fine">Riders vote on the real taxi routes. When enough riders agree, a route is confirmed for
-        everyone.</p>`,
-    buttons: [
-      { label: 'Yes, this way', value: 'yes', primary: true },
-      { label: 'No, the route was wrong', value: 'no' },
-      { label: 'Not sure', value: 'unsure' },
-    ],
-  });
-  if (answer !== 'yes' && answer !== 'no') return null;
-  if (answer === 'no') count('wrong');
-  if (isSignedIn()) {
-    voteFromRide(lineId, answer);
-  } else {
-    toast('Thanks. Log in to make your answer count as a vote.', {
-      action: {
-        label: 'Log in',
-        run: async () => {
-          if (await requireSignIn(SIGN_IN_TO_VOTE)) voteFromRide(lineId, answer);
-        },
-      },
-    });
+  if (kept) {
+    // the recording is the path of the line voted on only when the trip had that one taxi
+    const asWay = answer === 'no' && onlyTaxi && rode && kept.line === rode ? rode : null;
+    await offerSend(kept, asWay);
   }
-  return answer;
-}
-
-/** Count the answer at the end of a ride as this rider's vote on the line. */
-async function voteFromRide(/** @type {string} */ lineId, /** @type {'yes' | 'no'} */ choice) {
-  try {
-    await castVote(lineId, { choice, rode: true });
-    toast('Thanks. Your vote counts.');
-  } catch (err) {
-    toast(wordsFor(err));
-  }
+  if (rating && rating.logIn) requireSignIn(LOG_IN_TO_COUNT);
+  else if (rating && rating.loggedOut && !S.me)
+    // a signed-in rider's log-in had run out: their vote went with a guest pass, which counts less
+    toast(LOGGED_OUT, { action: { label: 'Log in', run: () => requireSignIn(LOG_IN_TO_COUNT) } });
 }
 
 /** New points since the ride was last stored. */
@@ -229,7 +201,11 @@ function showStep() {
     S.ride.adShown = true; // one short ad, only once seated in the taxi
     setTimeout(showAd, TIMING.adDelayMs);
   }
-  say(`${s.big}. ${s.sub}${s.kind === 'ride' && s.status ? `. ${spokenStatus(s.status)}.` : ''}`);
+  // a taxi step also says what to pay, once the owner confirmed the price (else that it is coming soon)
+  const taxis = s.kind === 'ride' ? s.lines || (s.line ? [s.line] : []) : [];
+  const fare = taxis.length ? stepFare(taxis) : undefined;
+  const pay = fare === undefined ? '' : fare ? ` Pay ${fareWords(fare)}.` : ` ${PRICE_SOON}.`;
+  say(`${s.big}. ${s.sub}${s.kind === 'ride' && s.status ? `. ${spokenStatus(s.status)}.` : ''}${pay}`);
   invalidate();
 }
 
@@ -248,6 +224,11 @@ registerView('ride', () => {
   setHTML($('instr-ic'), icon(soon ? 'report' : s.icon));
   $('instr-big').textContent = soon ? 'Get off soon' : s.big;
   $('instr-sub').textContent = soon ? `At ${s.off}` : s.sub;
+  // what to pay on a taxi step, only once the owner confirmed the price (fares.js), else "Price: coming soon"
+  const pay = $('instr-pay');
+  const taxis = s.lines || (s.line ? [s.line] : []);
+  pay.hidden = !(s.kind === 'ride' && !soon && taxis.length);
+  if (!pay.hidden) setHTML(pay, priceTag(stepFare(taxis), 'Pay'));
   const sure = $('instr-est');
   sure.hidden = !(s.kind === 'ride' && s.status);
   if (s.kind === 'ride' && s.status) {
@@ -284,13 +265,13 @@ function nextStep(/** @type {boolean} */ auto) {
   showStep();
 }
 
-/** The last step is done: ask about the taxi (a trip with one) while Go mode still shows, then leave it. */
+/** The last step is done: ask how the route was (a trip with a taxi) while Go mode still shows, then leave it. */
 async function arrived() {
-  const taxi = riddenTaxi();
-  if (taxi) {
-    const answer = await askAboutTaxi(taxi.line, true);
-    if (S.view !== 'ride') return; // Back was pressed meanwhile: the ride is already over
-    answeredOnArrival = answer;
+  const taxis = riddenTaxis();
+  if (taxis.length) {
+    const rating = await rateTaxis(taxis, true);
+    if (S.view !== 'ride') return; // the ride is already over
+    answeredOnArrival = rating;
   }
   if (S.view === 'ride') back();
 }
@@ -304,6 +285,11 @@ export function onRideFix(/** @type {GeolocationCoordinates} */ coords) {
   if (!s) return;
   if (S.ride.rec && s.kind === 'ride' && addFix(S.ride.rec, coords, Date.now()) && ++unsaved >= RECORDING.saveEvery) {
     saveSoFar(); // only the taxi part is recorded
+  }
+  if (s.kind === 'ride' && s.line) {
+    // for the rating after the trip: was this fix on the taxi line? (a count, not a place)
+    const L = lineById(s.line);
+    countFix(s, coords, L && L.coords && L.coords.length > 1 ? L.coords : s.geom);
   }
   if (S.ride.follow) followRider();
   const d = dist(S.here.p, s.target);
@@ -328,30 +314,7 @@ export function stopFollowing() {
   invalidate();
 }
 
-/* ---------- screen on, sound ---------- */
-
-/** @type {WakeLockSentinel | null} */
-let wakeLock = null;
-
-/** Keep the screen on while riding (where the browser allows it; it is released when the tab is hidden). */
-async function keepScreenOn(/** @type {boolean} */ on) {
-  try {
-    if (on && !wakeLock && 'wakeLock' in navigator && document.visibilityState === 'visible') {
-      wakeLock = await navigator.wakeLock.request('screen');
-      wakeLock.addEventListener('release', () => {
-        wakeLock = null;
-      });
-    } else if (!on && wakeLock) {
-      await wakeLock.release();
-      wakeLock = null;
-    }
-  } catch {
-    // low battery mode or not allowed: the screen may turn off, steps still move on
-  }
-}
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && S.view === 'ride') keepScreenOn(true);
-});
+/* ---------- sound (the screen stays on with screenon.js) ---------- */
 
 /** @type {AudioContext | null} */
 let audio = null;

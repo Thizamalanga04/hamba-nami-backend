@@ -1,4 +1,9 @@
 {
+  "0.17.0": [
+    "Rate the route after your trip: tap Good or Bad for each taxi you took. No account needed: it is anonymous, and every vote helps confirm the real taxi routes.",
+    "Anywhere in South Africa: ask for the taxi routes where you are, or record a taxi route you ride and send it. In the menu: Help map the taxi routes.",
+    "Taxi prices: once a price is confirmed with the taxi association, you see it on your route, in Go mode and in Check routes. Until then it says Price: coming soon."
+  ],
   "0.16.0": [
     "A new look: Hamba nami has its own letters, made to be easy to read in sunlight and on a small screen, with bold headings like the signs on a taxi.",
     "The menu button is now at the top left, and the menu opens from the left.",

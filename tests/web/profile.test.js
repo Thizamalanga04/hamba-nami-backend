@@ -53,3 +53,9 @@ test('levels and votes, as riders read them', () => {
   assert.equal(votesWords(1, 0), '1 vote, 0 agreed with other riders');
   assert.equal(votesWords(0, 0), '0 votes, 0 agreed with other riders');
 });
+
+test('a guest pass keeps its role, so the app can tell it from a signed-in rider', () => {
+  const me = asMe({ name: 'Guest', since: '2026-12', role: 'guest', backup: false, votes: 1, agreed: 0, level: 'new' });
+  assert.equal(me && me.role, 'guest');
+  assert.equal(asMe({ name: 'Thandi', role: 'boss' })?.role, 'rider');
+});

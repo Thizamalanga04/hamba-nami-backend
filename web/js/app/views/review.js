@@ -6,7 +6,7 @@
      the rider's own vote, to change or remove.
    Like a jury: each signed-in rider has one vote per line, which the server weighs and counts (community-rules.js);
    when enough riders agree, the line is confirmed (or flagged) for everyone. Guests are asked to log in when they
-   choose. After a vote the line's new status shows everywhere at once (planning.js setLineReview). */
+   choose here (only the rating after a trip, views/rate.js, gives guests an anonymous guest pass). After a vote the line's new status shows everywhere at once (planning.js setLineReview). */
 import { cleanReview, nearest } from '../../planner.js';
 import { say } from '../../shared/announce.js';
 import { api, ApiError } from '../../shared/api.js';
@@ -14,8 +14,9 @@ import { isLngLat, LIMITS, NO_REASONS, SUGGESTION_ID } from '../../shared/commun
 import { $ } from '../../shared/dom.js';
 import { html, icon, nothing, setHTML } from '../../shared/html.js';
 import { toast } from '../../shared/toast.js';
-import { isSignedIn, onAccountChange, requireSignIn } from '../account.js';
+import { isSignedIn, onAccountChange, requireSignIn, sendAsRider } from '../account.js';
 import { fitTo } from '../camera.js';
+import { priceTag, stepFare } from '../fares.js';
 import { DEFAULT_START } from '../config.js';
 import { getMap, showReviewLine } from '../mapview.js';
 import { focusOnOpen, go, onLeave } from '../nav.js';
@@ -49,32 +50,57 @@ import { reframe } from './preview.js';
  */
 
 /** Said to a guest who chooses: the sign-in sheet shows it (account.js). */
-export const SIGN_IN_TO_VOTE = 'Log in to vote on routes. Your vote counts once and you can change it.';
+export const SIGN_IN_TO_VOTE =
+  'Vote after a trip, or log in to vote here. Your vote counts once and you can change it.';
 
 const INTRO = 'Riders vote on the real taxi routes. When enough riders agree, a route is confirmed for everyone.';
 
 /** Why a rider says "not this way" (the server's NO_REASONS), with an icon and words. */
-const REASONS = /** @type {Record<string, { icon: string, label: string }>} */ ({
-  'other-road': { icon: 'swap', label: 'Another road' },
+export const REASONS = /** @type {Record<string, { icon: string, label: string }>} */ ({
+  'other-road': { icon: 'swap', label: 'Different road' },
+  'other-start': { icon: 'pin', label: 'Got in somewhere else' },
+  'other-end': { icon: 'flag', label: 'Taxi ends somewhere else' },
   'no-taxis': { icon: 'taxi', label: 'No taxis here' },
-  'other-end': { icon: 'flag', label: 'Starts or ends elsewhere' },
 });
+
+/** The reasons the server takes, in the order riders see them. */
+export const reasonList = () => Object.keys(REASONS).filter(r => NO_REASONS.includes(r));
 
 /* ---------- votes (also used at the end of a ride: views/ride.js) ---------- */
 
 /**
  * Count this rider's vote on a line and show riders' new decision everywhere. The server keeps one vote per rider per
- * line: a new one replaces the old. The rider must be signed in (ask with requireSignIn first).
+ * line: a new one replaces the old. The rider must be signed in (ask with requireSignIn first), unless `guestPass`:
+ * then a guest gets an anonymous guest pass first (the rating after a trip, views/rate.js).
  * @param {string} lineId
- * @param {{ choice: string, reason?: string | null, rode?: boolean }} vote
+ * @param {{ choice: string, reason?: string | null, rode?: boolean, gps?: number }} vote gps: the share of the ride's
+ *   GPS fixes that were on the line (0 to 1), worked out on the phone
+ * @param {{ guestPass?: boolean, onLoggedOut?: () => void }} [options] onLoggedOut: a signed-in rider's session had
+ *   ended, so the vote went with a guest pass
  * @returns {Promise<LineReview | null>} what riders decided, now
  * @throws {ApiError} with words for the rider
  */
-export async function castVote(lineId, { choice, reason = null, rode = false }) {
+export async function castVote(
+  lineId,
+  { choice, reason = null, rode = false, gps },
+  { guestPass = false, onLoggedOut } = {},
+) {
   /** @type {Record<string, unknown>} */
   const body = { line: lineId, choice, rode };
   if (reason && choice !== 'yes') body.reason = reason;
-  const answer = await api('votes', { method: 'POST', body });
+  if (typeof gps === 'number' && gps >= 0 && gps <= 1) body.gps = gps;
+  const request = { method: 'POST', body };
+  const answer = await (guestPass ? sendAsRider('votes', request, { onLoggedOut }) : api('votes', request));
+  return keepReview(lineId, answer && answer.review);
+}
+
+/**
+ * Take back the vote this phone sent for a line (DELETE /api/votes/<line>), as a rider or with the guest pass: the
+ * after-trip card does it when the rider says they rode a different taxi of the step than the one they voted on.
+ * @param {string} lineId
+ */
+export async function takeBackVote(lineId) {
+  const answer = await sendAsRider(`votes/${encodeURIComponent(lineId)}`, { method: 'DELETE' });
   return keepReview(lineId, answer && answer.review);
 }
 
@@ -381,7 +407,8 @@ const decided = (/** @type {LineReview | null} */ review) =>
 /** What this rider voted, in words. */
 function voteWords(/** @type {Vote} */ vote, /** @type {Suggestion[]} */ ways) {
   if (vote.choice === 'yes') return 'Yes, this way';
-  if (vote.choice === 'no') return vote.reason ? `No: ${REASONS[vote.reason].label.toLowerCase()}` : 'No';
+  if (vote.choice === 'no')
+    return vote.reason && REASONS[vote.reason] ? `No: ${REASONS[vote.reason].label.toLowerCase()}` : 'No';
   const k = ways.findIndex(w => `s:${w.id}` === vote.choice);
   return k < 0 ? 'Another way a rider suggested' : `Way ${k + 2}`;
 }
@@ -408,7 +435,7 @@ function renderChoices(/** @type {Detail} */ d) {
     chosen === 'no'
       ? html`<p class="rv-why" id="rv-why">Why not? You can skip this.</p>
           <div class="rv-reasons" role="group" aria-labelledby="rv-why">
-            ${NO_REASONS.map(
+            ${reasonList().map(
               r =>
                 html`<button type="button" class="cc" id="rv-reason-${r}" data-action="vote-reason" data-reason="${r}"
                   aria-pressed="${String(!!d.mine && d.mine.reason === r)}">
@@ -451,6 +478,8 @@ function renderDetail(/** @type {Detail} */ d) {
     return html`${header('Do taxis go this way?')}
       <p class="fine">This taxi route is not on the map any more.</p>`;
   }
+  // the price only once the owner confirmed it with the association (fares.js)
+  const fare = stepFare([L.id]);
   let body = nothing;
   if (d.state === 'loading') {
     body = html`<p class="fine" role="status"><span class="spinner" aria-hidden="true"></span> Loading what riders said…</p>`;
@@ -464,7 +493,7 @@ function renderDetail(/** @type {Detail} */ d) {
       isSignedIn()
         ? nothing
         : html`<p class="rv-guest">
-            ${icon('user')}<span>Log in to vote. Your vote counts once and you can change it.</span>
+            ${icon('user')}<span>Vote after a trip, or log in to vote here.</span>
             <button type="button" class="btn ghost" id="rv-login" data-action="review-sign-in">Log in</button>
           </p>`
     }
@@ -477,6 +506,7 @@ function renderDetail(/** @type {Detail} */ d) {
         ><b>${fromTo(L)}</b>${L.via && L.via.length ? html`<small>Via ${L.via.join(', ')}</small>` : nothing}</span
       >${statusTag(L)}
     </div>
+    <p class="rv-price">${priceTag(fare)}${fare ? html`<small>One rider, one way</small>` : nothing}</p>
     ${d.state === 'ready' ? html`<p class="rv-decided">${decided(d.review)}</p>` : nothing}
     ${body}
     <p class="fine">

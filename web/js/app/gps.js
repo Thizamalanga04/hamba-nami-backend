@@ -1,6 +1,8 @@
 /* Your location. Asked for only when you tap "Turn on location" (or if you allowed it before); it never leaves the
    phone. Other parts of the app listen with onFix(). */
 import { inBox } from '../geo.js';
+import { SERVICE_BOX } from '../shared/community-rules.js';
+import { provinceAt } from '../shared/provinces.js';
 import { toast } from '../shared/toast.js';
 import { AREA } from './config.js';
 import { invalidate } from './render.js';
@@ -55,7 +57,9 @@ function onPosition(pos) {
   S.here = { p, acc: c.accuracy || 50, heading, t: Date.now() };
   const was = S.gps;
   S.gps = inArea(p) ? 'on' : 'outside';
-  if (S.gps === 'outside' && was !== 'outside') {
+  // elsewhere in South Africa home says so on a card of its own (Ask for routes here), so no message then
+  const elsewhereInSA = !inBox(p, SERVICE_BOX) && !!provinceAt(p);
+  if (S.gps === 'outside' && was !== 'outside' && !elsewhereInSA) {
     toast('You are outside the area Hamba nami covers (Durban south). Search a start point to try it.', { ms: 5000 });
   }
   for (const fn of listeners) fn(c, first);

@@ -780,6 +780,14 @@ dialog.drawer:not([open])::backdrop {
 .mgroup .mlist li + li .mrow::before {
   border-top-color: rgba(255, 255, 255, 0.08);
 }
+/* "Help map the taxi routes" (menu.js): the rider's ways to help, under a small heading, without a plate */
+.mhelp {
+  margin: var(--sp-3) 0 var(--sp-1);
+}
+.mhelp .eyebrow {
+  margin: 0;
+  padding-bottom: var(--sp-1);
+}
 .mfoot {
   margin-top: auto;
   padding-top: var(--sp-4);
