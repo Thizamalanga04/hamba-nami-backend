@@ -3,7 +3,9 @@
    ways they suggested (one colour each, labelled "Way 1", "Way 2"...), the way back (dashed), the route being drawn
    (bright green, gold where it uses roads the permit does not list), a spot a rider's feedback points at (red), and
    the start, end and map points on top. The page hands over a fresh MapView after every change; this file only
-   draws it. */
+   draws it. The map is made the first time a screen needs it, and moves with its box (#mapband) from screen to
+   screen (shell.js): it is resized when its box changes size, and a "show these points" asked for while the box was
+   hidden is done once it can be seen. */
 import { bounds, collection, createMap, lineFeature, pointFeature } from '../shared/mapkit.js';
 import { reducedMotion } from '../shared/dom.js';
 
@@ -78,6 +80,10 @@ let map = null;
 let ready = false;
 /** @type {MapView | null} the latest view, drawn as soon as the map has loaded */
 let latest = null;
+/** @type {number[][] | null} points to show once the map has loaded and can be seen */
+let pendingFit = null;
+let started = false;
+let canDraw = true;
 
 /**
  * Start the map in #map.
@@ -85,20 +91,45 @@ let latest = null;
  * @returns {boolean} false when this phone cannot draw maps (no WebGL); every other step still works
  */
 export function startMap({ onTap }) {
+  if (started) return canDraw;
+  started = true;
   try {
     map = createMap('map', START_VIEW);
   } catch {
     map = null;
+    canDraw = false;
     return false;
   }
   map.on('load', () => {
     addLayers();
     ready = true;
     if (latest) drawMap(latest);
+    if (pendingFit) fitTo(pendingFit);
   });
   map.on('click', event => onTap([event.lngLat.lng, event.lngLat.lat]));
+  // the box moves between screens and changes size with them: the map follows
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => resizeMap()).observe(/** @type {HTMLElement} */ (map.getContainer()));
+  }
   return true;
 }
+
+/** Has the map been made? */
+export const mapStarted = () => started;
+
+/** The map's box was moved or shown: fit the map to it, and show what was asked for while it was hidden. */
+export function resizeMap() {
+  if (!map) return;
+  if (!canSee()) return;
+  map.resize();
+  if (ready && pendingFit) fitTo(pendingFit);
+}
+
+/** Can the map be seen (its box is on screen and has a size)? */
+const canSee = () => {
+  const box = map ? map.getContainer() : null;
+  return !!box && box.clientWidth > 0 && box.clientHeight > 0;
+};
 
 function addLayers() {
   for (const id of SOURCES) map.addSource(id, { type: 'geojson', data: collection([]) });
@@ -298,7 +329,12 @@ export function drawMap(view) {
  */
 export function fitTo(points) {
   const box = bounds(points);
-  if (!ready || !box) return;
+  if (!box) return;
+  if (!ready || !canSee()) {
+    pendingFit = points; // done once the map has loaded and its box is on screen
+    return;
+  }
+  pendingFit = null;
   map.fitBounds(box, { padding: 40, maxZoom: 15.5, duration: reducedMotion() ? 0 : 600 });
 }
 

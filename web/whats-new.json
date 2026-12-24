@@ -1,4 +1,9 @@
 {
+  "0.16.0": [
+    "A new look: Hamba nami has its own letters, made to be easy to read in sunlight and on a small screen, with bold headings like the signs on a taxi.",
+    "The menu button is now at the top left, and the menu opens from the left.",
+    "Routes from taxi permits are checked in more detail before they reach you."
+  ],
   "0.15.0": [
     "Log in with a passkey: your fingerprint or screen lock. No email, no phone number, no password. Or keep using Hamba nami as a guest.",
     "Your trips: Hamba nami keeps the trips you take and remembers the ones you repeat, like going to work. Log in to keep them when you change phones.",

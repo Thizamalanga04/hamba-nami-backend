@@ -51,6 +51,15 @@ export function startTapMode(target, button, pick) {
   $('crosshair').hidden = false;
   say(`${PROMPT[target]}, or press Use the middle.`);
   $('tapCentre').focus({ preventScroll: true });
+  // on a short screen the map is not pinned and may have scrolled away: bring it back so the owner sees the tap bar
+  const map = document.getElementById('slot-route');
+  const box = map?.getBoundingClientRect();
+  if (map && box && (box.bottom < 80 || box.top > innerHeight - 80)) {
+    map.scrollIntoView({
+      block: 'start',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+  }
 }
 
 /**

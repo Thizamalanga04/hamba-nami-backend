@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#0b0e12" />
     <meta name="robots" content="noindex" />
-    <title>Hamba nami · Taxi routes (owner)</title>
+    <title>Hamba nami · Owner</title>
     <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="vendor/maplibre-gl.css" />
     <link rel="stylesheet" href="base.css" />
@@ -232,263 +232,923 @@
         <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2" />
         <path d="M6 18L18 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
       </symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24">
+        <path d="M4 7h16M4 12h16M4 17h10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24">
+        <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round">
+          <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+          <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+          <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+          <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
+        </g>
+      </symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24">
+        <path
+          d="M9.5 5.5L16 12l-6.5 6.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="2.2" />
+        <path d="M12 11v6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+        <circle cx="12" cy="7.6" r="1.4" fill="currentColor" />
+      </symbol>
+      <symbol id="i-map" viewBox="0 0 24 24">
+        <path
+          d="M3.5 6.5L9 4l6 2.5L20.5 4v13.5L15 20l-6-2.5-5.5 2.5zM9 4v13.5M15 6.5V20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-users" viewBox="0 0 24 24">
+        <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="9" cy="8.5" r="3.2" />
+          <path
+            d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17.5 14.8c1.6.7 2.6 2.3 3 4.7"
+          />
+        </g>
+      </symbol>
+      <symbol id="i-hash" viewBox="0 0 24 24">
+        <path
+          d="M10 4L8 20M16 4l-2 16M5 9h15M4 15h15"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+        />
+      </symbol>
+      <symbol id="i-scan" viewBox="0 0 24 24">
+        <path
+          d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5M7.5 12h9"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-doc" viewBox="0 0 24 24">
+        <path
+          d="M6.5 3.5h8l4 4v13h-12zM14.5 3.5v4h4M9.5 12h5.5M9.5 15.5h5.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24">
+        <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="5.5" width="16" height="14.5" rx="2" />
+          <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
+        </g>
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path
+          d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-type" viewBox="0 0 24 24">
+        <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="6" width="18" height="12" rx="2" />
+          <path d="M7 10h.01M10.5 10h.01M14 10h.01M17 10h.01M7.5 14h9" />
+        </g>
+      </symbol>
     </svg>
 
     <div id="flagbar"></div>
 
-    <div id="mapband" class="mapband">
-      <div id="map"></div>
-      <div id="crosshair" class="crosshair" hidden>
-        <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-target"></use></svg>
-      </div>
-      <div id="tapbar" class="tapbar" hidden>
-        <p id="tapText" class="tapbar-text">Tap the map where the route starts</p>
-        <div class="tapbar-buttons">
-          <button id="tapCentre" type="button" class="btn ghost small">
-            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-target"></use></svg>Use the middle
-          </button>
-          <button id="tapCancel" type="button" class="btn ghost small">
-            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-close"></use></svg>Cancel
-          </button>
-        </div>
-      </div>
-      <p id="mapNote" class="map-note" hidden>
-        This phone cannot show the map. You can still type the places and roads, draw the route and publish it.
-      </p>
-    </div>
+    <!-- Phones: a bar at the top with the menu button on the left; the menu opens from the left (#drawer).
+         Wide screens: the same menu stays on the left (#rail) and this bar is not shown. -->
+    <header class="topbar">
+      <button
+        id="menuBtn"
+        type="button"
+        class="icon-btn"
+        aria-haspopup="dialog"
+        aria-controls="drawer"
+        aria-expanded="false"
+      >
+        <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-menu"></use></svg>
+        <span class="sr-only">Menu</span>
+      </button>
+      <a href="#overview" class="topbar-brand">
+        <span class="wordmark">Hamba nami</span><span class="brand-tag">Owner</span>
+      </a>
+      <a href="#access" class="chip compact" data-chip data-state="checking">
+        <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-lock"></use></svg
+        ><span class="chip-text">…</span><span class="sr-only chip-sr"></span>
+      </a>
+    </header>
 
-    <main id="panel" class="panel">
-      <header class="page-head">
-        <a href="./" class="back" aria-label="Back to Hamba nami">
-          <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-back"></use></svg>
-        </a>
-        <div>
-          <h1>Taxi routes</h1>
-          <p class="fine">For the owner: permits, rider reviews and feedback. Riders never see this page.</p>
+    <div class="shell">
+      <!-- The menu. The drawer (phones) gets a copy of what is inside when the page starts (js/owner/shell.js). -->
+      <nav id="rail" class="rail" aria-label="Owner menu">
+        <div class="rail-inner">
+          <a href="#overview" class="brand">
+            <span class="wordmark">Hamba nami</span>
+            <span class="brand-tag">Owner</span>
+          </a>
+          <ul class="nav-list">
+            <li>
+              <a href="#overview" class="nav-item" data-nav="overview">
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-grid"></use></svg
+                ><span class="nav-label">Overview</span>
+              </a>
+            </li>
+            <li>
+              <a href="#scan" class="nav-item" data-nav="scan">
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-camera"></use></svg
+                ><span class="nav-label">Scan a permit</span>
+              </a>
+            </li>
+            <li>
+              <a href="#routes" class="nav-item" data-nav="routes">
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-road"></use></svg
+                ><span class="nav-label">Published routes</span><span class="nav-count" data-count="routes"></span>
+              </a>
+            </li>
+            <li>
+              <a href="#reviews" class="nav-item" data-nav="reviews">
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-vote"></use></svg
+                ><span class="nav-label">Rider reviews</span><span class="nav-count" data-count="reviews"></span>
+              </a>
+            </li>
+            <li>
+              <a href="#feedback" class="nav-item" data-nav="feedback">
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-chat"></use></svg
+                ><span class="nav-label">Feedback</span><span class="nav-count" data-count="feedback"></span>
+              </a>
+            </li>
+            <li>
+              <a href="#access" class="nav-item" data-nav="access">
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-key"></use></svg
+                ><span class="nav-label">Owner access</span>
+              </a>
+            </li>
+          </ul>
+          <div class="rail-foot">
+            <a href="#access" class="chip" data-chip data-state="checking">
+              <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-lock"></use></svg
+              ><span class="chip-text">Checking…</span><span class="sr-only chip-sr"></span>
+            </a>
+            <a href="./" class="nav-item back-app">
+              <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-back"></use></svg
+              ><span class="nav-label">Back to the app</span>
+            </a>
+          </div>
         </div>
-      </header>
-      <nav class="jump" aria-label="On this page">
-        <a href="#h-permit">Permit</a>
-        <a href="#h-reviews">Rider reviews</a>
-        <a href="#h-inbox">Feedback</a>
       </nav>
 
-      <section class="card" aria-labelledby="h-key">
-        <h2 id="h-key" tabindex="-1">
-          <span class="step"><span class="sr-only">Step </span>1</span> Owner access
-        </h2>
-        <p id="accountNote" class="signed-in" hidden>
-          <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-shield"></use></svg
-          ><span id="accountText">Signed in as the owner</span>
-        </p>
-        <form id="keyForm" novalidate>
-          <label for="key">Owner key</label>
-          <div class="row">
-            <input
-              id="key"
-              type="password"
-              autocomplete="current-password"
-              autocapitalize="off"
-              spellcheck="false"
-              aria-describedby="keyMsg"
-            />
-            <button id="keyBtn" type="submit" class="btn ghost">Check</button>
+      <main id="main" class="main">
+        <!-- ======================= Overview ======================= -->
+        <section id="v-overview" class="view" aria-labelledby="h-overview" hidden>
+          <header class="view-head">
+            <p class="eyebrow">Owner dashboard</p>
+            <h1 id="h-overview" tabindex="-1">Taxi routes</h1>
+            <p class="lede">Put a taxi permit’s route in the app, and see what riders say about the routes.</p>
+            <a href="#access" class="chip head-chip" data-chip data-state="checking">
+              <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-lock"></use></svg
+              ><span class="chip-text">Checking…</span><span class="sr-only chip-sr"></span>
+            </a>
+          </header>
+          <div class="access-slot"></div>
+
+          <a href="#scan" id="scanCard" class="hero">
+            <span class="hero-icon" aria-hidden="true">
+              <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-camera"></use></svg>
+            </span>
+            <span class="hero-text">
+              <span class="hero-title">Scan a taxi permit</span>
+              <span class="hero-sub"
+                >Photo, three checks, then the route. Riders see it marked FROM A TAXI PERMIT.</span
+              >
+            </span>
+            <svg class="ic hero-go" aria-hidden="true" focusable="false"><use href="#i-chevron"></use></svg>
+          </a>
+
+          <div id="scanResume" class="resume" hidden>
+            <p class="resume-text">
+              <svg class="ic inline" aria-hidden="true" focusable="false"><use href="#i-doc"></use></svg
+              ><span id="scanResumeText">A permit scan is open.</span>
+            </p>
+            <a href="#scan" class="btn solid small">Carry on</a>
           </div>
-          <label class="chk"><input type="checkbox" id="keyKeep" /> Remember on this phone</label>
-        </form>
-        <p id="keyMsg" class="msg" role="status"></p>
-        <div id="linkOffer" hidden>
-          <p id="linkText" class="fine"></p>
-          <button id="linkBtn" type="button" class="btn ghost wide">
-            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-key"></use></svg>Use my passkey next time
-          </button>
-        </div>
-        <p id="linkMsg" class="msg" role="status"></p>
-      </section>
 
-      <section class="card" aria-labelledby="h-permit">
-        <h2 id="h-permit" tabindex="-1">
-          <span class="step"><span class="sr-only">Step </span>2</span> The permit
-        </h2>
-        <p class="fine">
-          <svg class="ic inline" aria-hidden="true" focusable="false"><use href="#i-lock"></use></svg>The photo is read
-          on this phone and is never sent anywhere. ID numbers, phone numbers and holder names are removed from the
-          text.
+          <h2 class="section-label eyebrow">At a glance</h2>
+          <ul class="stats">
+            <li>
+              <a href="#routes" class="stat" data-stat="routes">
+                <span class="stat-top">
+                  <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-road"></use></svg>
+                  <span class="num stat-num" id="statRoutes">…</span>
+                </span>
+                <span class="stat-label">Published routes</span>
+                <span class="stat-note" id="statRoutesNote">Loading…</span>
+              </a>
+            </li>
+            <li>
+              <a href="#reviews" class="stat" data-stat="reviews">
+                <span class="stat-top">
+                  <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-vote"></use></svg>
+                  <span class="num stat-num" id="statReviews">…</span>
+                </span>
+                <span class="stat-label">Lines with rider reviews</span>
+                <span class="stat-note" id="statReviewsNote">Loading…</span>
+              </a>
+            </li>
+            <li>
+              <a href="#feedback" class="stat" data-stat="feedback">
+                <span class="stat-top">
+                  <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-chat"></use></svg>
+                  <span class="num stat-num" id="statFeedback">…</span>
+                </span>
+                <span class="stat-label">Feedback messages</span>
+                <span class="stat-note" id="statFeedbackNote">Loading…</span>
+              </a>
+            </li>
+          </ul>
+        </section>
+
+        <!-- ======================= Scan a permit ======================= -->
+        <section id="v-scan" class="view view-scan" aria-labelledby="h-scan" hidden>
+          <header class="view-head">
+            <div class="view-head-row">
+              <div>
+                <p class="eyebrow" id="scanEyebrow">Taxi permit</p>
+                <h1 id="h-scan" tabindex="-1">Scan a permit</h1>
+              </div>
+              <button id="scanRestart" type="button" class="btn ghost small" hidden>
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-update"></use></svg>Start again
+              </button>
+            </div>
+          </header>
+          <div class="access-slot"></div>
+          <ol id="stepper" class="stepper" aria-label="Steps"></ol>
+
+          <!-- Step 1: the photo -->
+          <section id="step-photo" class="step" aria-labelledby="h-photo">
+            <h2 id="h-photo" class="step-title" tabindex="-1">Photo of the permit</h2>
+
+            <div id="photoStart" class="card cam-card">
+              <div class="cam-art" aria-hidden="true">
+                <span class="cam-art-doc">
+                  <i></i><i></i><i></i><i></i>
+                  <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-doc"></use></svg>
+                </span>
+              </div>
+              <p class="cam-lede">
+                We will ask to use your camera. The photo stays on this phone; only the route is published.
+              </p>
+              <p id="camBlocked" class="note warn" hidden>
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-warn"></use></svg
+                ><span
+                  >The camera is blocked for this site. To allow it on Android (Chrome): tap the icon to the left of the
+                  web address, then Permissions, and turn Camera on. On iPhone (Safari): tap aA next to the web address,
+                  then Website Settings, Camera, Allow.</span
+                >
+              </p>
+              <button id="camBtn" type="button" class="btn solid wide big">
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-camera"></use></svg>Use the camera
+              </button>
+              <p id="camMsg" class="msg" role="status"></p>
+              <div class="alt-row">
+                <button id="uploadBtn" type="button" class="btn ghost">
+                  <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-upload"></use></svg>Upload a photo
+                  instead
+                </button>
+                <button id="typeBtn" type="button" class="btn ghost">
+                  <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-type"></use></svg>Type the words
+                </button>
+              </div>
+            </div>
+            <!-- The real file pickers: buttons open them. "photoCamera" opens the phone's own camera app (capture),
+                 for browsers that cannot show the camera in the page; "photoFile" picks a photo already taken. -->
+            <input id="photoFile" class="sr-only" type="file" accept="image/*" tabindex="-1" aria-hidden="true" />
+            <input
+              id="photoCamera"
+              class="sr-only"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              tabindex="-1"
+              aria-hidden="true"
+            />
+
+            <div id="camProblem" class="card problem" hidden>
+              <span class="problem-icon" aria-hidden="true">
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-camera"></use></svg>
+              </span>
+              <h3 id="camProblemTitle" class="problem-title" tabindex="-1">The camera did not start</h3>
+              <p id="camProblemText" class="problem-text"></p>
+              <div id="camProblemSteps" class="problem-steps" hidden>
+                <dl class="fix-ways">
+                  <div class="fix-way">
+                    <dt>Android (Chrome)</dt>
+                    <dd>
+                      Tap the icon to the left of the web address<svg
+                        class="ic then"
+                        aria-hidden="true"
+                        focusable="false"
+                      >
+                        <use href="#i-chevron"></use></svg
+                      ><span class="sr-only">, then </span><b>Permissions</b>, and turn <b>Camera</b> on.
+                    </dd>
+                  </div>
+                  <div class="fix-way">
+                    <dt>iPhone (Safari)</dt>
+                    <dd>
+                      Tap <b>aA</b> next to the web address<svg class="ic then" aria-hidden="true" focusable="false">
+                        <use href="#i-chevron"></use></svg
+                      ><span class="sr-only">, then </span><b>Website Settings</b
+                      ><svg class="ic then" aria-hidden="true" focusable="false"><use href="#i-chevron"></use></svg
+                      ><span class="sr-only">, </span><b>Camera</b
+                      ><svg class="ic then" aria-hidden="true" focusable="false"><use href="#i-chevron"></use></svg
+                      ><span class="sr-only">, </span><b>Allow</b>.
+                    </dd>
+                  </div>
+                </dl>
+                <p class="fix-then">Then come back and press <b>Try again</b>.</p>
+              </div>
+              <!-- one main (green) button, the way forward that fits the problem (js/owner/photo.js); it comes first -->
+              <div class="problem-btns">
+                <button id="camRetry" type="button" class="btn solid">
+                  <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-update"></use></svg>Try again
+                </button>
+                <button id="camNative" type="button" class="btn ghost" hidden>
+                  <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-camera"></use></svg>Use the phone’s
+                  camera app
+                </button>
+                <button id="camUploadAlt" type="button" class="btn ghost">
+                  <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-upload"></use></svg>Upload a photo
+                </button>
+                <button id="camProblemBack" type="button" class="btn ghost">Back</button>
+              </div>
+            </div>
+
+            <div id="photoRead" class="card read-card" hidden>
+              <figure class="thumb">
+                <img id="thumb" alt="The photo of the permit" />
+                <span class="scanline" aria-hidden="true"></span>
+              </figure>
+              <div class="read-side">
+                <p id="ocrMsg" class="msg" role="status"></p>
+                <div id="ocrMeter" class="meter">
+                  <progress id="ocrBar" max="100" aria-label="Reading the permit"></progress>
+                  <span id="ocrPct" class="num meter-pct" aria-hidden="true"></span>
+                </div>
+                <button id="retakeBtn" type="button" class="btn ghost small">
+                  <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-camera"></use></svg>Retake
+                </button>
+              </div>
+            </div>
+
+            <div id="textBox" class="card text-card" hidden>
+              <label for="text" class="field-label">The words on the permit</label>
+              <p id="textHelp" class="fine">
+                <svg class="ic inline" aria-hidden="true" focusable="false"><use href="#i-lock"></use></svg>Fix any
+                words read wrong. Names, ID and phone numbers we recognise are taken out. Delete any you still see.
+              </p>
+              <textarea
+                id="text"
+                rows="7"
+                autocomplete="off"
+                spellcheck="false"
+                aria-describedby="textHelp"
+                placeholder="e.g.&#10;OPERATING LICENCE NO: LKN 0123456&#10;FROM MONTCLAIR RANK TO DURBAN CBD RANK&#10;VIA KENYON HOWDEN RD, SOUTH COAST RD, ..."
+              ></textarea>
+              <p id="readMsg" class="msg" role="status"></p>
+            </div>
+            <div id="photoActions" class="step-actions" hidden>
+              <button id="photoNext" type="button" class="btn solid">
+                Next: the checklist<svg class="ic" aria-hidden="true" focusable="false">
+                  <use href="#i-chevron"></use>
+                </svg>
+              </button>
+            </div>
+          </section>
+
+          <!-- Step 2: the three-step checklist -->
+          <section id="step-check" class="step" aria-labelledby="h-check" hidden>
+            <div class="step-head">
+              <h2 id="h-check" class="step-title" tabindex="-1">Checklist</h2>
+              <p id="checkCount" class="count-pill"><span class="num" id="checkDone">0</span> of 3 checked</p>
+            </div>
+            <p class="fine step-lede">Look at the permit itself and check each one. Fix anything read wrong.</p>
+            <ol class="checklist">
+              <li id="ck-number" class="ck" data-state="open">
+                <div class="ck-head">
+                  <span class="ck-n" aria-hidden="true">1</span>
+                  <h3 id="h-ck-number" class="ck-title" tabindex="-1">Permit number</h3>
+                  <span id="numberTag" class="ck-tag"></span>
+                </div>
+                <div class="ck-body">
+                  <input
+                    id="permitNo"
+                    class="mono"
+                    autocomplete="off"
+                    autocapitalize="characters"
+                    spellcheck="false"
+                    aria-labelledby="h-ck-number"
+                    aria-describedby="numberTag numberHelp numberMsg"
+                  />
+                  <p id="numberHelp" class="fine">
+                    <svg class="ic inline" aria-hidden="true" focusable="false"><use href="#i-lock"></use></svg>Only the
+                    last 4 characters are kept. Riders never see it.
+                  </p>
+                  <p id="numberMsg" class="msg" role="status"></p>
+                  <button id="numberOk" type="button" class="btn solid ck-ok" data-ck="number">
+                    <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>Matches the
+                    permit
+                  </button>
+                </div>
+                <div class="ck-done">
+                  <p class="ck-value">
+                    <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg
+                    ><span id="numberValue" class="mono"></span>
+                  </p>
+                  <button type="button" class="link ck-change" data-change="number">
+                    Change<span class="sr-only"> the permit number</span>
+                  </button>
+                </div>
+                <p id="matchNote" class="note match" hidden></p>
+              </li>
+              <li id="ck-region" class="ck" data-state="locked">
+                <div class="ck-head">
+                  <span class="ck-n" aria-hidden="true">2</span>
+                  <h3 id="h-ck-region" class="ck-title" tabindex="-1">Region</h3>
+                  <span id="regionTag" class="ck-tag"></span>
+                </div>
+                <p class="ck-locked">Check the permit number first.</p>
+                <div class="ck-body">
+                  <div class="two">
+                    <div>
+                      <label for="province" class="field-label">Province</label>
+                      <select id="province" aria-describedby="regionTag"></select>
+                    </div>
+                    <div>
+                      <label for="area" class="field-label"
+                        >Area <span class="label-opt">(if the permit names one)</span></label
+                      >
+                      <input id="area" autocomplete="off" maxlength="40" placeholder="e.g. eThekwini" />
+                    </div>
+                  </div>
+                  <p id="regionMsg" class="msg" role="status"></p>
+                  <button id="regionOk" type="button" class="btn solid ck-ok" data-ck="region">
+                    <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>Matches the
+                    permit
+                  </button>
+                </div>
+                <div class="ck-done">
+                  <p class="ck-value">
+                    <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg
+                    ><span id="regionValue"></span>
+                  </p>
+                  <button type="button" class="link ck-change" data-change="region">
+                    Change<span class="sr-only"> the region</span>
+                  </button>
+                </div>
+              </li>
+              <li id="ck-association" class="ck" data-state="locked">
+                <div class="ck-head">
+                  <span class="ck-n" aria-hidden="true">3</span>
+                  <h3 id="h-ck-association" class="ck-title" tabindex="-1">Taxi association</h3>
+                  <span id="associationTag" class="ck-tag"></span>
+                </div>
+                <p class="ck-locked">Check the region first.</p>
+                <div class="ck-body">
+                  <input
+                    id="association"
+                    autocomplete="off"
+                    list="associationList"
+                    maxlength="80"
+                    aria-labelledby="h-ck-association"
+                    aria-describedby="associationTag associationHelp associationNone associationMsg"
+                  />
+                  <datalist id="associationList"></datalist>
+                  <p id="associationHelp" class="fine">
+                    The association named on the permit (it says Association, Taxi or Forum), not a person.
+                  </p>
+                  <p id="associationNone" class="fine" hidden>
+                    If the permit names none, ask at the rank which association runs this route, and type its name.
+                  </p>
+                  <p id="associationMsg" class="msg" role="status"></p>
+                  <button id="associationOk" type="button" class="btn solid ck-ok" data-ck="association">
+                    <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>Matches the
+                    permit
+                  </button>
+                </div>
+                <div class="ck-done">
+                  <p class="ck-value">
+                    <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg
+                    ><span id="associationValue"></span>
+                  </p>
+                  <button type="button" class="link ck-change" data-change="association">
+                    Change<span class="sr-only"> the taxi association</span>
+                  </button>
+                </div>
+              </li>
+            </ol>
+            <div class="step-actions">
+              <button id="checkBack" type="button" class="btn ghost">
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-back"></use></svg>Photo
+              </button>
+              <button id="checkNext" type="button" class="btn solid" aria-describedby="checkWhy">
+                Next: the route<svg class="ic" aria-hidden="true" focusable="false"><use href="#i-chevron"></use></svg>
+              </button>
+            </div>
+            <p id="checkWhy" class="fine why"></p>
+            <p id="checkMsg" class="msg" role="status"></p>
+          </section>
+
+          <!-- Step 3: the route -->
+          <section id="step-route" class="step step-route" aria-labelledby="h-route" hidden>
+            <div class="route-grid">
+              <div id="slot-route" class="map-slot map-slot-route"></div>
+              <div class="route-panel">
+                <h2 id="h-route" class="step-title" tabindex="-1">The route</h2>
+                <div id="wayNote" class="way-note" hidden>
+                  <p>
+                    <svg class="ic inline" aria-hidden="true" focusable="false"><use href="#i-vote"></use></svg
+                    ><span id="wayText"></span>
+                  </p>
+                  <button id="wayClose" type="button" class="btn ghost small">
+                    <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-close"></use></svg>Stop using
+                    this way
+                  </button>
+                </div>
+                <p id="infoMsg" class="msg" role="status"></p>
+                <div id="whichField" hidden>
+                  <label for="which" class="field-label">Which route on the permit</label>
+                  <select id="which"></select>
+                </div>
+
+                <div class="ends">
+                  <div class="end">
+                    <label for="from" class="field-label"
+                      ><span class="end-dot from" aria-hidden="true"></span>Starts at</label
+                    >
+                    <div class="row">
+                      <input id="from" autocomplete="off" placeholder="Rank or place" />
+                      <button type="button" class="btn ghost icon-only" data-action="tap" data-tap="from">
+                        <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pin"></use></svg>
+                        <span class="sr-only">Choose the start on the map</span>
+                      </button>
+                    </div>
+                    <ul id="fromOpts" class="opts" aria-label="Suggestions for the start"></ul>
+                  </div>
+                  <div class="end">
+                    <label for="to" class="field-label"
+                      ><span class="end-dot to" aria-hidden="true"></span>Ends at</label
+                    >
+                    <div class="row">
+                      <input id="to" autocomplete="off" placeholder="Rank or place" />
+                      <button type="button" class="btn ghost icon-only" data-action="tap" data-tap="to">
+                        <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pin"></use></svg>
+                        <span class="sr-only">Choose the end on the map</span>
+                      </button>
+                    </div>
+                    <ul id="toOpts" class="opts" aria-label="Suggestions for the end"></ul>
+                  </div>
+                </div>
+
+                <h3 id="h-roads" class="sub-title" tabindex="-1">Roads, in the order the taxi drives them</h3>
+                <ol id="items" class="items" aria-labelledby="h-roads"></ol>
+
+                <label id="addRoadLabel" for="addRoad" class="field-label">Add a road</label>
+                <div class="row">
+                  <input id="addRoad" autocomplete="off" placeholder="Road name" />
+                  <button type="button" class="btn ghost" data-action="tap" data-tap="point">
+                    <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pin"></use></svg
+                    ><span class="sr-only">Add a </span>Map point
+                  </button>
+                </div>
+                <ul id="roadOpts" class="opts" aria-label="Road names like the one typed"></ul>
+
+                <label id="backField" class="chk"
+                  ><input type="checkbox" id="back" checked /> Also the way back (same roads, in reverse)</label
+                >
+                <button id="drawBtn" type="button" class="btn solid wide">
+                  <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-road"></use></svg>Draw the route
+                </button>
+                <p id="drawMsg" class="msg" role="status"></p>
+                <ul id="warn" class="warn" aria-label="Things to check"></ul>
+
+                <div class="step-actions">
+                  <button id="routeBack" type="button" class="btn ghost">
+                    <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-back"></use></svg
+                    ><span id="routeBackText">Checklist</span>
+                  </button>
+                  <button id="routeNext" type="button" class="btn solid" aria-describedby="routeWhy">
+                    <span id="routeNextText">Next: publish</span
+                    ><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-chevron"></use></svg>
+                  </button>
+                </div>
+                <p id="routeWhy" class="fine why"></p>
+              </div>
+            </div>
+          </section>
+
+          <!-- Step 4: names riders see, the permit checks, then publish or update -->
+          <section id="step-update" class="step" aria-labelledby="h-update" hidden>
+            <h2 id="h-update" class="step-title" tabindex="-1">Update the route</h2>
+            <div class="card">
+              <h3 class="sub-title">What riders see</h3>
+              <label for="endName" class="field-label">Where it goes, as riders know it</label>
+              <input id="endName" autocomplete="off" placeholder="e.g. Durban CBD" aria-describedby="signHelp" />
+              <label for="startName" class="field-label">Where it starts, as riders know it</label>
+              <input id="startName" autocomplete="off" placeholder="e.g. Montclair" aria-describedby="signHelp" />
+              <!-- the taxi sign riders look for, in the names typed above (js/owner/publish.js showSign) -->
+              <p id="signHelp" class="fine">Riders look for where the route goes on the taxi.</p>
+              <label for="name" class="field-label">Name riders see</label>
+              <input id="name" autocomplete="off" />
+              <div id="replacesField">
+                <label for="replaces" class="field-label">It replaces</label>
+                <select id="replaces" aria-describedby="replacesHelp">
+                  <option value="">Nothing: add it as a new route</option>
+                </select>
+                <p id="replacesHelp" class="fine">
+                  Riders see this route in place of the one you choose here, such as the estimated one.
+                </p>
+              </div>
+              <p id="replacesFixed" class="fine replaces-fixed" hidden></p>
+            </div>
+
+            <div id="permitChecks" class="card">
+              <h3 id="h-checks" class="sub-title" tabindex="-1">Permit checks</h3>
+              <ul id="checks" class="checks" aria-labelledby="h-checks"></ul>
+              <p id="checksNote" class="fine"></p>
+              <label class="chk tick"
+                ><input type="checkbox" id="seen" /> I have seen the original permit, not only a photo of it</label
+              >
+            </div>
+            <div id="riderChecks" class="card" hidden>
+              <label class="chk tick"><input type="checkbox" id="mapChecked" /> I checked this way on the map</label>
+            </div>
+
+            <p id="statusNote" class="fine status-note"></p>
+            <div class="step-actions">
+              <button id="updateBack" type="button" class="btn ghost">
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-back"></use></svg>Route
+              </button>
+              <button id="pubBtn" type="button" class="btn solid" aria-describedby="pubWhy">Publish route</button>
+            </div>
+            <p id="pubWhy" class="fine pub-why"></p>
+            <p id="pubMsg" class="msg" role="status"></p>
+          </section>
+
+          <!-- Done -->
+          <section id="step-done" class="step" aria-labelledby="h-done" hidden>
+            <div class="done">
+              <svg class="done-tick" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+                <circle class="tick-ring" cx="32" cy="32" r="28" />
+                <path class="tick-mark" d="M19 33.5l9 9 17.5-19" />
+              </svg>
+              <h2 id="h-done" tabindex="-1">Route published</h2>
+              <p id="doneLede" class="done-lede"></p>
+              <div id="doneCard" class="card summary"></div>
+              <p id="doneWarn" class="note warn" hidden></p>
+              <div class="done-btns">
+                <button id="doneAgain" type="button" class="btn solid">
+                  <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-camera"></use></svg
+                  ><span id="doneAgainText">Scan another permit</span>
+                </button>
+                <a href="#routes" class="btn ghost">
+                  <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-road"></use></svg>See published
+                  routes
+                </a>
+              </div>
+            </div>
+          </section>
+        </section>
+
+        <!-- ======================= Published routes ======================= -->
+        <section id="v-routes" class="view" aria-labelledby="h-routes" hidden>
+          <header class="view-head">
+            <div class="view-head-row">
+              <div>
+                <p class="eyebrow">In the app now</p>
+                <h1 id="h-routes" tabindex="-1">Published routes</h1>
+              </div>
+              <button id="dl" type="button" class="btn ghost small" disabled>
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-download"></use></svg>Download a copy
+              </button>
+            </div>
+            <p class="lede">
+              Routes from taxi permits and ways riders confirmed. Riders see these in place of the estimates.
+            </p>
+          </header>
+          <div class="access-slot"></div>
+          <div class="split">
+            <div id="slot-routes" class="map-slot" hidden></div>
+            <ul id="live" class="route-cards" aria-labelledby="h-routes">
+              <li class="empty">Loading…</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- ======================= Rider reviews ======================= -->
+        <section id="v-reviews" class="view" aria-labelledby="h-reviews" hidden>
+          <header class="view-head">
+            <div class="view-head-row">
+              <div>
+                <p class="eyebrow">Peer review</p>
+                <h1 id="h-reviews" tabindex="-1">Rider reviews</h1>
+              </div>
+              <button id="reviewsRefresh" type="button" class="btn ghost small icon-only" hidden>
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-update"></use></svg
+                ><span class="sr-only">Load the rider reviews again</span>
+              </button>
+            </div>
+            <p class="lede">
+              Taxi lines riders voted on, newest first. Open one to see the votes and the other ways riders rode.
+            </p>
+          </header>
+          <div class="access-slot"></div>
+          <div class="split">
+            <div class="split-list">
+              <ul id="reviews" class="rv-list" aria-labelledby="h-reviews">
+                <li class="empty">Rider reviews show here once this page has owner access.</li>
+              </ul>
+              <p id="reviewsMsg" class="msg" role="status"></p>
+            </div>
+            <div id="reviewPane" class="rv-pane" hidden>
+              <div id="slot-review" class="map-slot"></div>
+              <div id="review" class="rv-detail"></div>
+              <p id="reviewMsg" class="msg" role="status"></p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ======================= Feedback ======================= -->
+        <section id="v-feedback" class="view" aria-labelledby="h-feedback" hidden>
+          <header class="view-head">
+            <div class="view-head-row">
+              <div>
+                <p class="eyebrow">From the app’s feedback form</p>
+                <h1 id="h-feedback" tabindex="-1">Feedback from riders</h1>
+              </div>
+              <button id="inboxRefresh" type="button" class="btn ghost small icon-only" hidden>
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-update"></use></svg
+                ><span class="sr-only">Load the feedback again</span>
+              </button>
+            </div>
+          </header>
+          <div class="access-slot"></div>
+          <div class="split">
+            <div id="slot-feedback" class="map-slot" hidden></div>
+            <div class="split-list">
+              <ul id="inbox" class="inbox" aria-labelledby="h-feedback">
+                <li class="empty">Feedback shows here once this page has owner access.</li>
+              </ul>
+              <p id="inboxMsg" class="msg" role="status"></p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ======================= Owner access ======================= -->
+        <section id="v-access" class="view" aria-labelledby="h-access" hidden>
+          <header class="view-head">
+            <p class="eyebrow">Who can use this page</p>
+            <h1 id="h-access" tabindex="-1">Owner access</h1>
+            <p class="lede">
+              Publishing, rider reviews and feedback need the owner key, or your own passkey once it is linked. Riders
+              never see this page.
+            </p>
+          </header>
+          <div class="access-slot" id="accessHome">
+            <!-- The owner key card. Without owner access it moves to the top of whichever view is on screen. -->
+            <section id="accessCard" class="card access-card" aria-labelledby="h-key">
+              <div class="card-head">
+                <span class="card-icon" aria-hidden="true">
+                  <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-key"></use></svg>
+                </span>
+                <h2 id="h-key" tabindex="-1">Owner key</h2>
+              </div>
+              <p id="accessIntro" class="fine">
+                Type the owner key to publish routes and to read rider reviews and feedback.
+              </p>
+              <p id="accountNote" class="signed-in" hidden>
+                <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-shield"></use></svg
+                ><span id="accountText">Signed in as the owner</span>
+              </p>
+              <form id="keyForm" novalidate>
+                <label for="key" class="field-label">Owner key</label>
+                <div class="row">
+                  <input
+                    id="key"
+                    type="password"
+                    autocomplete="current-password"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    aria-describedby="keyMsg"
+                  />
+                  <button id="keyBtn" type="submit" class="btn solid">Check</button>
+                </div>
+                <label class="chk"><input type="checkbox" id="keyKeep" /> Remember on this phone</label>
+              </form>
+              <p id="keyMsg" class="msg" role="status"></p>
+              <div id="keyHeld" class="key-held" hidden>
+                <button id="forgetBtn" type="button" class="btn danger small">
+                  <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-trash"></use></svg>Forget the key
+                  on this phone
+                </button>
+              </div>
+              <div id="linkOffer" class="link-offer" hidden>
+                <p id="linkText" class="fine"></p>
+                <button id="linkBtn" type="button" class="btn ghost wide">
+                  <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-key"></use></svg>Use my passkey
+                  next time
+                </button>
+              </div>
+              <p id="linkMsg" class="msg" role="status"></p>
+            </section>
+          </div>
+        </section>
+
+        <footer class="credits fine">
+          Road map: Overture Maps and &copy; OpenStreetMap contributors (ODbL). Photo reading: Tesseract (Apache 2.0),
+          on this phone.
+        </footer>
+      </main>
+    </div>
+
+    <!-- The menu on phones: opens from the left, keeps keyboard focus inside, closes with Escape. -->
+    <dialog id="drawer" class="drawer" aria-label="Menu">
+      <button id="drawerClose" type="button" class="icon-btn drawer-close">
+        <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-close"></use></svg>
+        <span class="sr-only">Close the menu</span>
+      </button>
+      <nav id="drawerNav" class="drawer-nav" aria-label="Owner menu"></nav>
+    </dialog>
+
+    <!-- The map: one map, moved to where it helps (the route step, a published route, a review, a feedback spot). -->
+    <div id="mapPark" hidden>
+      <div id="mapband" class="mapband">
+        <div id="map"></div>
+        <div id="crosshair" class="crosshair" hidden>
+          <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-target"></use></svg>
+        </div>
+        <div id="tapbar" class="tapbar" hidden>
+          <p id="tapText" class="tapbar-text">Tap the map where the route starts</p>
+          <div class="tapbar-buttons">
+            <button id="tapCentre" type="button" class="btn ghost small">
+              <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-target"></use></svg>Use the middle
+            </button>
+            <button id="tapCancel" type="button" class="btn ghost small">
+              <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-close"></use></svg>Cancel
+            </button>
+          </div>
+        </div>
+        <p id="mapNote" class="map-note" hidden>
+          This phone cannot show the map. You can still type the places and roads, draw the route and publish it.
         </p>
-        <!-- the real file pickers are hidden but still reachable with Tab; the labels are what people see and press.
-             "Take a photo" opens the camera on phones (capture); "Upload a photo" picks one already taken. -->
-        <div class="photo-btns">
-          <input id="photoCamera" class="sr-only file-input" type="file" accept="image/*" capture="environment" />
-          <label for="photoCamera" class="btn solid file-btn">
-            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-camera"></use></svg>Take a photo
-          </label>
-          <input id="photoFile" class="sr-only file-input" type="file" accept="image/*" />
-          <label for="photoFile" class="btn ghost file-btn">
-            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-upload"></use></svg>Upload a photo
-          </label>
-        </div>
-        <p id="ocrMsg" class="msg" role="status"></p>
-        <progress id="ocrBar" class="ocr-bar" max="1" value="0" aria-label="Reading the photo" hidden></progress>
-        <label for="text">The route as written on the permit</label>
-        <textarea
-          id="text"
-          rows="7"
-          spellcheck="false"
-          placeholder="Or type the route from the permit, e.g.&#10;FROM MONTCLAIR RANK TO DURBAN CBD RANK&#10;VIA KENYON HOWDEN RD, SOUTH COAST RD, ..."
-        ></textarea>
-        <button id="readBtn" type="button" class="btn solid wide">Find the roads</button>
-        <p id="readMsg" class="msg" role="status"></p>
-      </section>
+      </div>
+    </div>
 
-      <section id="s-route" class="card" aria-labelledby="h-route" hidden>
-        <h2 id="h-route" tabindex="-1">
-          <span class="step"><span class="sr-only">Step </span>3</span> The route
-        </h2>
-        <div id="wayNote" class="way-note" hidden>
-          <p>
-            <svg class="ic inline" aria-hidden="true" focusable="false"><use href="#i-vote"></use></svg
-            ><span id="wayText"></span>
-          </p>
-          <button id="wayClose" type="button" class="btn ghost small">
-            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-close"></use></svg>Stop using this way
+    <!-- The camera, full screen on phones. Asked for only when the owner presses "Use the camera".
+         The picture fills the screen; over it, the words at the top, the permit-shaped frame as big as fits in the
+         room left (.cam-window), and the buttons at the bottom (on the right when the phone is held sideways). -->
+    <dialog id="camera" class="camera" aria-labelledby="camTitle">
+      <div class="cam-stage">
+        <video id="camVideo" playsinline muted autoplay></video>
+      </div>
+      <div class="cam-layout">
+        <div class="cam-top">
+          <h2 id="camTitle" class="cam-title">Photo of the permit</h2>
+          <p class="cam-hint">Fit the whole permit in the frame. Good light, hold still.</p>
+        </div>
+        <div class="cam-window" aria-hidden="true">
+          <div class="cam-frame"><i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i></div>
+        </div>
+        <p id="camStatus" class="cam-status" role="status"></p>
+        <div class="cam-bar">
+          <button id="camUpload" type="button" class="cam-side">
+            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-upload"></use></svg
+            ><span>Upload a photo instead</span>
+          </button>
+          <button id="shutter" type="button" class="shutter" aria-label="Take the photo">
+            <span class="shutter-ring" aria-hidden="true"></span>
+          </button>
+          <button id="camCancel" type="button" class="cam-side">
+            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-close"></use></svg><span>Cancel</span>
           </button>
         </div>
-        <div id="whichField" hidden>
-          <label for="which">Which route on the permit</label>
-          <select id="which"></select>
-        </div>
-
-        <label for="from">Starts at</label>
-        <div class="row">
-          <input id="from" autocomplete="off" placeholder="Rank or place" />
-          <button type="button" class="btn ghost icon-only" data-action="tap" data-tap="from">
-            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pin"></use></svg>
-            <span class="sr-only">Choose the start on the map</span>
-          </button>
-        </div>
-        <ul id="fromOpts" class="opts" aria-label="Suggestions for the start"></ul>
-
-        <label for="to">Ends at</label>
-        <div class="row">
-          <input id="to" autocomplete="off" placeholder="Rank or place" />
-          <button type="button" class="btn ghost icon-only" data-action="tap" data-tap="to">
-            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pin"></use></svg>
-            <span class="sr-only">Choose the end on the map</span>
-          </button>
-        </div>
-        <ul id="toOpts" class="opts" aria-label="Suggestions for the end"></ul>
-
-        <h3 id="h-roads" tabindex="-1">Roads, in the order the taxi drives them</h3>
-        <ol id="items" class="items" aria-labelledby="h-roads"></ol>
-
-        <label id="addRoadLabel" for="addRoad">Add a road</label>
-        <div class="row">
-          <input id="addRoad" autocomplete="off" placeholder="Road name" />
-          <button type="button" class="btn ghost" data-action="tap" data-tap="point">
-            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pin"></use></svg
-            ><span class="sr-only">Add a </span>Map point
-          </button>
-        </div>
-        <ul id="roadOpts" class="opts" aria-label="Road names like the one typed"></ul>
-        <p id="infoMsg" class="msg" role="status"></p>
-
-        <label id="backField" class="chk"
-          ><input type="checkbox" id="back" checked /> Also the way back (same roads, in reverse)</label
-        >
-        <button id="drawBtn" type="button" class="btn solid wide">Draw the route</button>
-        <p id="drawMsg" class="msg" role="status"></p>
-        <ul id="warn" class="warn" aria-label="Things to check"></ul>
-      </section>
-
-      <section id="s-publish" class="card" aria-labelledby="h-publish" hidden>
-        <h2 id="h-publish">
-          <span class="step"><span class="sr-only">Step </span>4</span> Publish
-        </h2>
-        <label for="endName">Where it goes, as riders know it</label>
-        <input id="endName" autocomplete="off" placeholder="e.g. Durban CBD" aria-describedby="signHelp" />
-        <label for="startName">Where it starts, as riders know it</label>
-        <input id="startName" autocomplete="off" placeholder="e.g. Montclair" aria-describedby="signHelp" />
-        <p id="signHelp" class="fine">
-          Riders look for these names on the taxi: “Toward Durban CBD”. The way back shows where it starts.
-        </p>
-        <label for="name">Name riders see</label>
-        <input id="name" autocomplete="off" />
-        <div id="replacesField">
-          <label for="replaces">It replaces</label>
-          <select id="replaces">
-            <option value="">Nothing: add it as a new route</option>
-          </select>
-        </div>
-        <p id="replacesFixed" class="fine replaces-fixed" hidden></p>
-
-        <div id="permitChecks">
-          <h3 id="h-checks" tabindex="-1">Permit checks</h3>
-          <ul id="checks" class="checks" aria-labelledby="h-checks"></ul>
-          <p id="checksNote" class="fine"></p>
-          <label class="chk tick"
-            ><input type="checkbox" id="seen" /> I have seen the original permit, not only a photo of it</label
-          >
-        </div>
-        <div id="riderChecks" hidden>
-          <label class="chk tick"><input type="checkbox" id="mapChecked" /> I checked this way on the map</label>
-        </div>
-
-        <p id="statusNote" class="fine"></p>
-        <p id="pubWhy" class="fine pub-why"></p>
-        <button id="pubBtn" type="button" class="btn solid wide" aria-describedby="pubWhy">Publish</button>
-        <p id="pubMsg" class="msg" role="status"></p>
-      </section>
-
-      <section class="card" aria-labelledby="h-live">
-        <h2 id="h-live">Published routes</h2>
-        <ul id="live" class="live">
-          <li class="live-none">Loading…</li>
-        </ul>
-        <button id="dl" type="button" class="btn ghost wide" disabled>Download a copy</button>
-      </section>
-
-      <section id="s-reviews" class="card" aria-labelledby="h-reviews">
-        <div class="card-head">
-          <h2 id="h-reviews" tabindex="-1">
-            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-vote"></use></svg>Rider reviews
-          </h2>
-          <button id="reviewsRefresh" type="button" class="btn ghost small icon-only" hidden>
-            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-update"></use></svg
-            ><span class="sr-only">Load the rider reviews again</span>
-          </button>
-        </div>
-        <p class="fine">
-          Taxi lines riders voted on, newest first. Open one to see the votes and the other ways riders rode.
-        </p>
-        <ul id="reviews" class="rv-list" aria-labelledby="h-reviews">
-          <li class="live-none">Shows here once the owner key is checked in step 1.</li>
-        </ul>
-        <p id="reviewsMsg" class="msg" role="status"></p>
-        <div id="review" class="rv-detail" hidden></div>
-        <p id="reviewMsg" class="msg" role="status"></p>
-      </section>
-
-      <section id="s-inbox" class="card" aria-labelledby="h-inbox">
-        <div class="card-head">
-          <h2 id="h-inbox" tabindex="-1">
-            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-chat"></use></svg>Feedback from riders
-          </h2>
-          <button id="inboxRefresh" type="button" class="btn ghost small icon-only" hidden>
-            <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-update"></use></svg
-            ><span class="sr-only">Load the feedback again</span>
-          </button>
-        </div>
-        <ul id="inbox" class="inbox" aria-labelledby="h-inbox">
-          <li class="live-none">Shows here once the owner key is checked in step 1.</li>
-        </ul>
-        <p id="inboxMsg" class="msg" role="status"></p>
-      </section>
-
-      <p class="fine credits">
-        Road map: Overture Maps and &copy; OpenStreetMap contributors (ODbL). Photo reading: Tesseract (Apache 2.0), on
-        this phone.
-      </p>
-    </main>
+      </div>
+    </dialog>
 
     <dialog id="dialog" aria-labelledby="dlg-title">
       <form method="dialog">

@@ -29,8 +29,9 @@ Alternative if you prefer Cloudflare Pages: Workers & Pages > Create > Pages > C
 build command empty, build output directory `web`.
 
 ## Switch on route publishing (owner page, one time, 2 minutes)
-The owner page (`/owner.html`, in the app's menu as **Permit routes** once your account is the owner's) turns a taxi
-permit into a route on the real roads and publishes it for every rider. It also shows **Rider reviews** (what riders
+The owner dashboard (`/owner.html`; in the app's menu as **Scan a permit** and **Owner dashboard** on your phone once
+the key is checked there or your account is the owner's) turns a taxi permit into a route on the real roads and
+publishes it for every rider. It also shows **Rider reviews** (what riders
 voted, and ways they rode) and **Feedback from riders**. Publishing needs a password only you know, the **owner key**.
 Think of it as the key to the notice board: anyone can read the board, only the key holder can pin things on it.
 1. In Cloudflare open **Workers & Pages** > `hamba-nami-backend` > **Settings** > **Variables and Secrets** > **Add**.
@@ -40,7 +41,7 @@ Think of it as the key to the notice board: anyone can read the board, only the 
 3. Open the app's owner page on your phone, type the same key in step 1 and tap **Check**. It should say "Key OK".
 4. Optional, once: in the app, open the menu and create an account (a passkey: your fingerprint or screen lock). Then
    on the owner page, after the key, tap **Use my passkey next time**. Your account becomes the owner's: on that
-   phone the owner page opens without typing the key, and the menu shows **Permit routes**.
+   phone the owner page opens without typing the key, and the menu shows **Scan a permit** and **Owner dashboard**.
 Until the key is set, publishing is switched off (the page says so). The key never goes in this repo.
 
 Guessing the key is slowed down twice, like a shop alarm with one counter per door and one for the whole building:
@@ -60,13 +61,25 @@ internet address itself.
 Published routes are kept in Cloudflare (a Durable Object, free plan: 100 000 requests a day); **Download a copy** on
 the owner page saves a backup.
 
-What goes where: the permit photo (taken with **Take a photo** or chosen with **Upload a photo**) is read on your
-phone (Tesseract) and never uploaded. ID numbers, phone numbers and holder names are removed from the text before
-anything else. Before **Publish** the page checks the permit: it looks like an operating licence, it is not expired
+What goes where: the permit photo is read on your phone (Tesseract) and never uploaded. **Scan a permit** asks for
+the camera only when you tap **Use the camera** (the phone shows its own Allow / Block question). If you blocked it:
+on Android (Chrome) tap the icon to the left of the web address > Permissions, and turn Camera on; on iPhone (Safari) tap
+**aA** next to the web address > Website Settings > Camera > Allow; or use **Upload a photo instead**. The camera
+turns off as soon as the photo is taken, or when you leave the page. ID numbers, phone numbers and holder names are removed from the text
+before anything else.
+
+Then a three-step checklist, each read from the photo for you to compare with the paper and confirm: **1 Permit
+number**, **2 Region** (province and area) and **3 Taxi association**. The permit number is not kept: the server keeps
+a scrambled fingerprint of it (made with your owner key, so it cannot be turned back into the number) and its last 4
+characters, like a till slip that shows only the end of a card number. That fingerprint lets the page say "This
+permit already has a route" when you scan the same permit again, so **Update route** replaces the old line instead
+of adding a second one. Riders never see the number, the fingerprint or the last 4 characters. Changing `OWNER_KEY`
+changes the fingerprints, so routes published before the change are not recognised by a later scan (take the old
+line down by hand). Before **Publish route** / **Update route** the page also checks the permit: it looks like an operating licence, it is not expired
 (the date is read from the photo), the roads were found in order, they join up, and the route is in our area. You
 also tick "I have seen the original permit". The page cannot look the permit up in the government's register (the
 app has no access to it), so that tick is your word that the paper is real. Only the finished route line (road names,
-the shape of the route, the checks and the month it is valid until) is published. Riders see it as **FROM A TAXI
+the shape of the route, the checks, the month it is valid until, the region and the taxi association) is published. Riders see it as **FROM A TAXI
 PERMIT**; until it expires, then it goes back to ESTIMATED.
 
 ## Rider accounts and peer review (nothing to set up)

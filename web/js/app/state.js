@@ -151,7 +151,43 @@ export function rememberPlace(/** @type {Place} */ place) {
   storage.set('recent', S.recent);
 }
 
-/** Every key this app stores on the phone, for "Delete my data". The owner page's key is not touched. */
+/* What the owner page (js/owner/api.js) leaves on this phone, outside the 'hn-' settings above: its note that this is
+   the owner's phone (the menu's Owner rows) and the owner key, when it is remembered (on the phone or for one tab). */
+const OWNER_DEVICE = 'hn.ownerDevice';
+const OWNER_KEY = 'hn-owner-key';
+
+/** Has the owner page had owner access on this phone? (The note holds no secret.) */
+export function ownerNoteOnPhone() {
+  try {
+    return localStorage.getItem(OWNER_DEVICE) === '1';
+  } catch {
+    return false; // storage blocked (private mode)
+  }
+}
+
+/** Is an owner key kept on this phone or in this tab? */
+export function ownerKeyOnPhone() {
+  try {
+    return !!(localStorage.getItem(OWNER_KEY) || sessionStorage.getItem(OWNER_KEY));
+  } catch {
+    return false;
+  }
+}
+
+/** "Delete my data": forget the owner page's note and key too, so a phone that is passed on shows no Owner rows. */
+export function forgetOwnerOnPhone() {
+  // reaching either store can throw in private mode: each is tried on its own
+  for (const kept of [() => localStorage, () => sessionStorage]) {
+    try {
+      kept().removeItem(OWNER_DEVICE);
+      kept().removeItem(OWNER_KEY);
+    } catch {
+      /* storage blocked: nothing kept there */
+    }
+  }
+}
+
+/** Every key this app stores on the phone, for "Delete my data" (with forgetOwnerOnPhone for the owner page's). */
 export const RIDER_KEYS = [
   'saved',
   'recent',

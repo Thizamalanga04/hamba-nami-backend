@@ -84,6 +84,8 @@ test("after an update: 'Updated to' once, with What's new", async ({ page }) => 
   expect(await axeDialog(page)).toEqual([]);
   await dialog.getByRole('button', { name: 'OK' }).click();
   await expect(dialog).not.toBeVisible();
+  // the dialog's Back-button entry goes a moment later (history.back): a reload during that step is cut off
+  await expect.poll(() => page.evaluate(() => !!(history.state && history.state.overlay))).toBe(false);
 
   // said once: not again on the next visit
   await page.reload();
@@ -92,14 +94,35 @@ test("after an update: 'Updated to' once, with What's new", async ({ page }) => 
   await expect(toastText(page)).not.toHaveText(/Updated/);
 });
 
-test("'Updated to' pushed off by a message just after it (the first-visit tip) comes back once", async ({ page }) => {
+test("'Updated to' pushed off by a message just after it comes back once", async ({ page }) => {
+  await siteVersion(page, '0.15.0');
+  await lastRan(page, '0.14.4');
+  await openApp(page);
+  await expect(toastText(page)).toHaveText('Updated to v0.15.0.');
+  await tapAction(page, 'check-update'); // its answer takes the message's place
+  await expect(toastText(page)).toHaveText(/^This browser cannot check for updates/);
+  await expect(toastText(page)).toHaveText('Updated to v0.15.0.', { timeout: 15000 });
+  await expect(page.locator('#toast-btn')).toHaveText("What's new");
+});
+
+test("the first-visit map tip waits until 'Updated to' has gone, and goes when the map does", async ({ page }) => {
   await siteVersion(page, '0.15.0');
   await lastRan(page, '0.14.4', { tipSeen: false });
   await openApp(page);
   await expect(toastText(page)).toHaveText('Updated to v0.15.0.');
-  await expect(toastText(page)).toHaveText(/^Tip: press and hold/);
-  await expect(toastText(page)).toHaveText('Updated to v0.15.0.', { timeout: 15000 });
-  await expect(page.locator('#toast-btn')).toHaveText("What's new");
+  await page.waitForTimeout(2500); // the tip would have come by now: it does not push "What's new" away
+  await expect(toastText(page)).toHaveText('Updated to v0.15.0.');
+  await expect(toastText(page)).toHaveText(/^Tip: press and hold the map/, { timeout: 20000 });
+  expect(await stored(page, 'tip')).toBe(true);
+
+  // the search screen covers the map: the tip goes with it at once (not 5 s later, when it would go by itself), and
+  // does not come back
+  await page.locator('#pill').click();
+  await expect(page.locator('#toast')).not.toHaveClass(/show/, { timeout: 1000 });
+  await page.goBack();
+  await expect(page.locator('#pill')).toBeVisible();
+  await page.waitForTimeout(2000);
+  await expect(page.locator('#toast')).not.toHaveClass(/show/);
 });
 
 test("What's new from the menu shows the notes of the version running", async ({ page }) => {
@@ -149,6 +172,8 @@ test.describe('on an iPhone', () => {
     await tapAction(page, 'install');
     const dialog = page.locator('#dialog');
     await expect(dialog.locator('#dlg-title')).toHaveText('Install Hamba nami');
+    // a no-break space keeps the name on one line, as in every heading (toHaveText counts it as a plain space)
+    expect(await dialog.locator('#dlg-title').textContent()).toBe('Install Hamba\u00a0nami');
     const steps = dialog.locator('.howto li');
     await expect(steps).toHaveCount(3);
     await expect(steps.nth(0)).toContainText('Tap Share.');

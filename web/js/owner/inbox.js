@@ -22,6 +22,7 @@ import { publishedView } from './publish.js';
  * @typedef {object} InboxEvents
  * @property {() => void} onChange what the map shows changed
  * @property {(points: number[][]) => void} fit show these points on the map
+ * @property {() => void} showMap a spot is to be shown: the map is needed
  */
 
 /** Each kind of feedback (community-rules.js FEEDBACK_KINDS): an icon of its own and words. */
@@ -41,12 +42,17 @@ let spot = null;
 let asked = 0;
 /** @type {InboxEvents} */
 let events;
+/** @type {'locked' | 'loading' | 'ok' | 'error' | 'local'} */
+let listState = 'locked';
+
+/** How many feedback messages there are, and whether they could be loaded (for the overview). */
+export const feedbackCount = () => ({ state: listState, count: items.length });
 
 /** The feedback spot the map shows, if any. */
 export const inboxSpot = () => spot;
 
 /**
- * Wire up the Feedback card. Call once when the page starts; the list loads once the page can act as the owner.
+ * Wire up the Feedback view. Call once when the page starts; the list loads once the page can act as the owner.
  * @param {InboxEvents} handlers
  */
 export function startInbox(handlers) {
@@ -63,7 +69,8 @@ export async function loadInbox() {
   const list = $('inbox');
   const mine = ++asked;
   $('inboxRefresh').hidden = false;
-  if (!items.length) setHTML(list, html`<li class="live-none">Loading…</li>`);
+  if (listState !== 'ok') listState = 'loading';
+  if (!items.length) setHTML(list, html`<li class="empty">Loading…</li>`);
   /** @type {FeedbackItem[]} */
   let loaded;
   try {
@@ -71,22 +78,24 @@ export async function loadInbox() {
   } catch (error) {
     if (mine !== asked) return;
     items = [];
+    listState = isNotLiveSite(error) ? 'local' : 'error';
     const text = isNotLiveSite(error)
       ? 'Feedback from riders shows here on the live site.'
       : `Could not load the feedback. ${explainError(error)}`;
-    setHTML(list, html`<li class="live-none">${text}</li>`);
+    setHTML(list, html`<li class="empty">${text}</li>`);
     if (!(error instanceof FetchError)) throw error; // a bug, not the network: let the error log keep it
     return;
   }
   const names = await Promise.all(loaded.map(item => (item.line ? lineName(item.line) : '')));
   if (mine !== asked) return;
   items = loaded;
+  listState = 'ok';
   if (spot && !items.some(item => item.p && item.p[0] === spot[0] && item.p[1] === spot[1])) hideSpot();
   setHTML(
     list,
     items.length
       ? html`${items.map((item, i) => itemRow(item, names[i]))}`
-      : html`<li class="live-none">No feedback yet.</li>`,
+      : html`<li class="empty">${icon('chat', 'empty-icon')}<span><b>No feedback yet.</b> What riders send from the app’s menu shows here.</span></li>`,
   );
 }
 
@@ -132,6 +141,7 @@ function showSpot(id) {
   const item = items.find(i => i.id === id);
   if (!item?.p) return;
   spot = item.p;
+  events.showMap();
   events.onChange();
   events.fit([item.p]);
   say('The spot is shown on the map.');
@@ -172,5 +182,5 @@ async function confirmDelete(id) {
   await loadInbox();
   // the row is gone: keyboard focus goes to the next one's Delete button, or to the card's heading
   const buttons = /** @type {HTMLElement[]} */ ([...$('inbox').querySelectorAll('[data-action="delete-feedback"]')]);
-  (buttons[Math.min(at, buttons.length - 1)] ?? $('h-inbox')).focus();
+  (buttons[Math.min(at, buttons.length - 1)] ?? $('h-feedback')).focus();
 }

@@ -18,7 +18,16 @@ import {
   sessionCookie,
 } from './auth.js';
 import { FEEDBACK_ID } from './feedback.js';
-import { checkKey, clientId, isKeySet, isTrustedPhone, trustedCookie, validateLine } from './lines.js';
+import {
+  checkKey,
+  checkLine,
+  clientId,
+  isKeySet,
+  isTrustedPhone,
+  permitRef,
+  readPermitNumber,
+  trustedCookie,
+} from './lines.js';
 
 /** @typedef {import('./reply.js').Reply} Reply */
 /** @typedef {import('./community.js').OwnerProof} OwnerProof */
@@ -60,6 +69,8 @@ const SMALL_BODY = 16000;
 const TRACK_BODY = 120000;
 /** A published route can be a few hundred KB. */
 const LINE_BODY = 3000000;
+/** A permit number to look up: { "number": "..." }. */
+const MATCH_BODY = 1000;
 /** How long the list of estimated lines is trusted before network.json is read again. */
 const NETWORK_TTL_MS = 10 * 60 * 1000;
 /** Methods that change something: they must come from our own pages. */
@@ -321,16 +332,29 @@ async function publishedLines(ctx) {
   return json({ lines, reviews }, 200, { 'Cache-Control': 'no-cache' });
 }
 
-/** POST /api/lines: publish or update one route line. */
+/**
+ * POST /api/lines: publish or update one route line. A verified permit's number is turned into its fingerprint here
+ * (checkLine) and goes no further: it is never stored, logged or sent back.
+ */
 const publish = ownerOnly(async (ctx, owner) => {
   const read = await readBody(ctx.req, LINE_BODY, {
     tooBig: 'That route is too big.',
     unreadable: 'That is not a route line.',
   });
   if ('refused' in read) return read.refused;
-  const checked = validateLine(read.body, ctx.now);
-  if (checked.error) return json({ error: checked.error }, 400);
+  const checked = await checkLine(read.body, ctx.ownerKey, ctx.now);
+  if ('status' in checked) return json({ error: checked.error }, checked.status);
   return answer(ctx, 'publish', { owner, line: checked.line });
+});
+
+/** POST /api/owner/permit-match { number }: the published routes of the permit with this number (by fingerprint). */
+const permitMatch = ownerOnly(async (ctx, owner) => {
+  const read = await readBody(ctx.req, MATCH_BODY, { tooBig: 'That permit number is too long.' });
+  if ('refused' in read) return read.refused;
+  const number = readPermitNumber(read.body.number);
+  if ('error' in number) return json({ error: number.error }, 400);
+  const ref = await permitRef(/** @type {string} */ (ctx.ownerKey), number.squeezed);
+  return answer(ctx, 'permitMatch', { owner, ref });
 });
 
 /** POST /api/owner/accounts/<id>/block */
@@ -391,6 +415,8 @@ const ROUTES = [
   ['POST', /^\/api\/feedback$/, sendFeedback],
 
   ['GET', /^\/api\/owner$/, ownerPlain('ownerCheck')],
+  ['GET', /^\/api\/owner\/lines$/, ownerPlain('ownerLines')],
+  ['POST', /^\/api\/owner\/permit-match$/, permitMatch],
   ['GET', /^\/api\/owner\/reviews$/, ownerPlain('ownerReviews')],
   ['GET', /^\/api\/owner\/review\/([^/]+)$/, ownerWithId(LINE_ID, 'ownerReview', 'line')],
   ['DELETE', /^\/api\/owner\/suggestions\/([^/]+)$/, ownerWithId(SUGGESTION_ID, 'hideSuggestion', 'id')],

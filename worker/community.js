@@ -4,7 +4,8 @@
    Node over a faithful copy of the storage (tests/web/helpers/fake-storage.js).
 
    Who may do what:
-     - anyone: the published lines and riders' reviews, a line's review, feedback, making an account, signing in;
+     - anyone: the published lines (without the owner-only parts of a permit) and riders' reviews, a line's review,
+       feedback, making an account, signing in;
      - a signed-in rider: their account, trips, votes and suggested ways;
      - the owner: with the owner key (checked by the Worker, which then says { key: true }), or signed in with the
        account the owner linked to the key (POST /api/me/owner).
@@ -14,7 +15,7 @@ import { LINE_ID, mayPublish } from '../web/js/shared/community-rules.js';
 import * as accounts from './accounts.js';
 import { deleteFeedback, forgetFeedback, listFeedback, sendFeedback } from './feedback.js';
 import { ensureAlarm, deleteMany, MINUTE, TIDY_EVERY_MS, tidyExpired } from './kv.js';
-import { isExpired, isLocked, MAX_WRONG_KEYS_ALL, nextFailState } from './lines.js';
+import { isExpired, isLocked, MAX_WRONG_KEYS_ALL, nextFailState, publicLine, takingOver } from './lines.js';
 import { ok, refuse, SIGN_IN_FIRST } from './reply.js';
 import * as review from './review.js';
 
@@ -118,31 +119,69 @@ async function countWrongKey(storage, { client }, now) {
 /* ---------- published lines ---------- */
 
 /**
- * GET /api/lines: the published lines and what riders decided about each line with votes.
+ * Every published line, as stored (with the owner-only parts of a permit).
  * @param {Storage} storage
+ * @returns {Promise<PublishedLine[]>}
  */
-async function published(storage) {
+async function allLines(storage) {
   /** @type {Map<string, PublishedLine>} */
   const lines = await storage.list({ prefix: LINE_PREFIX });
-  return { lines: [...lines.values()], reviews: await review.appReviews(storage) };
+  return [...lines.values()];
 }
 
 /**
- * POST /api/lines, once the Worker checked the line (validateLine).
+ * GET /api/lines: the published lines as riders get them (publicLine) and what riders decided about each line with
+ * votes.
+ * @param {Storage} storage
+ */
+async function published(storage) {
+  return { lines: (await allLines(storage)).map(publicLine), reviews: await review.appReviews(storage) };
+}
+
+/**
+ * POST /api/lines, once the Worker checked the line (checkLine). Publishing the same id again updates that line in
+ * place. "Update the route": a published line whose id is in the new line's `replaces` is taken down in the same
+ * step (one write), so riders get exactly one line for the route, never both or neither.
  * @param {Storage} storage
  * @param {Account | null} account the owner's account, or null when the key was used
  * @param {PublishedLine} line
- * @returns {Promise<Reply>}
+ * @returns {Promise<Reply>} { ok, id, length_m, replaced: ids of the published lines taken down }
  */
 async function publish(storage, account, line) {
   if (account && !mayPublish(account, line.coords)) return refuse(403, 'You may not publish routes in this area.');
   const key = LINE_PREFIX + line.id;
+  /** @type {Map<string, PublishedLine>} */
   const entries = await storage.list({ prefix: LINE_PREFIX });
-  if (entries.size >= MAX_LINES && !entries.has(key)) {
+  const old = line.replaces
+    .filter(id => id !== line.id && entries.has(LINE_PREFIX + id))
+    .map(id => /** @type {PublishedLine} */ (entries.get(LINE_PREFIX + id)));
+  if (account && old.some(o => !mayPublish(account, o.coords))) {
+    return refuse(403, 'You may not take down routes in this area.');
+  }
+  if (entries.size - old.length + (entries.has(key) ? 0 : 1) > MAX_LINES) {
     return refuse(409, `There are already ${MAX_LINES} published routes. Take some down first.`);
   }
-  await storage.put(key, line);
-  return ok({ ok: true, id: line.id, length_m: line.length_m });
+  const replaced = old.map(o => o.id);
+  // both writes are sent before either is awaited: the Durable Object commits them together
+  /** @type {Promise<unknown>[]} */
+  const writes = [storage.put(key, old.length ? takingOver(line, old) : line)];
+  if (old.length) writes.push(storage.delete(replaced.map(id => LINE_PREFIX + id)));
+  await Promise.all(writes);
+  return ok({ ok: true, id: line.id, length_m: line.length_m, replaced });
+}
+
+/**
+ * POST /api/owner/permit-match: the published lines of the permit with this fingerprint (lines.js permitRef).
+ * @param {Storage} storage
+ * @param {unknown} ref
+ * @returns {Promise<Reply>}
+ */
+async function permitMatch(storage, ref) {
+  if (typeof ref !== 'string' || !/^[0-9a-f]{16}$/.test(ref)) return refuse(400, 'Type the permit number.');
+  const lines = (await allLines(storage))
+    .filter(line => line.permit && line.permit.ref === ref)
+    .map(line => ({ id: line.id, name: line.name, toward: line.toward }));
+  return ok({ lines });
 }
 
 /* ---------- the operations ---------- */
@@ -215,7 +254,10 @@ export const OPERATIONS = {
   /* the owner */
   ownerCheck: (storage, { owner }, now) =>
     asOwner(storage, owner, now, async account => ok({ ok: true, via: account ? 'account' : 'key' })),
+  ownerLines: (storage, { owner }, now) =>
+    asOwner(storage, owner, now, async () => ok({ lines: await allLines(storage) })),
   publish: (storage, { owner, line }, now) => asOwner(storage, owner, now, account => publish(storage, account, line)),
+  permitMatch: (storage, { owner, ref }, now) => asOwner(storage, owner, now, () => permitMatch(storage, ref)),
   takeDown: (storage, { owner, id }, now) =>
     asOwner(storage, owner, now, async () => {
       await storage.delete(LINE_PREFIX + id);

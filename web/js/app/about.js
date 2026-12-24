@@ -8,7 +8,7 @@ import { html, nothing } from '../shared/html.js';
 import { toast } from '../shared/toast.js';
 import { isRecording } from './recorder.js';
 import { statusBadge } from './status.js';
-import { RIDER_KEYS, S, storage } from './state.js';
+import { RIDER_KEYS, S, forgetOwnerOnPhone, ownerKeyOnPhone, storage } from './state.js';
 import { sendRide } from './views/ride.js';
 
 /** The app version (from version.json, stamped by scripts/release.sh). */
@@ -32,7 +32,7 @@ export async function showAbout() {
   const lastRide = storage.get('lastRide', null, isRecording);
   const errors = recentErrors();
   const answer = await openDialog({
-    title: 'About Hamba nami',
+    title: 'About Hamba\u00a0nami', // a no-break space: the name stays on one line
     body: html`<p><b>Find the taxi you need, without asking anyone.</b> Search where you want to go and Hamba nami shows
         which road to stand on, which taxi to take, where to change and where to get off.</p>
       <p><b>How sure each route is.</b> Every taxi route says so:</p>
@@ -80,13 +80,15 @@ function sendProblemReport() {
 }
 
 /** Delete everything Hamba nami keeps on this phone (after asking). An account, if any, is kept: it has its own
-    Delete my account in the profile page. */
+    Delete my account in the profile page. The owner page's note and key go too (the owner types the key again). */
 export async function deleteMyData() {
+  const ownerKey = ownerKeyOnPhone();
   const answer = await openDialog({
     title: 'Delete your data?',
     body: html`<p>This deletes your Home and Work, your trips, recent places, settings, your last ride recording and
         your reports from this phone.
         ${S.ride.rec ? html`<b>The ride you are recording now is deleted too.</b>` : nothing}</p>
+      ${ownerKey ? html`<p>The owner key kept on this phone goes too.</p>` : nothing}
       ${S.me ? html`<p class="fine">Your account is kept, with the trips it backed up.</p>` : nothing}`,
     buttons: [
       { label: 'Keep', value: 'keep' },
@@ -95,6 +97,7 @@ export async function deleteMyData() {
   });
   if (answer !== 'delete') return;
   for (const key of RIDER_KEYS) storage.remove(key);
+  forgetOwnerOnPhone();
   clearErrors();
   S.saved = {};
   S.recent = [];

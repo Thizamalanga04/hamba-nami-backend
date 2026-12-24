@@ -4,7 +4,9 @@
                   on `window`. It is written to the phone's storage only when the owner ticks "Remember on this phone";
                   otherwise it is kept for this browser tab only and forgotten when the tab closes.
      - 'account': the owner's own Hamba nami account, signed in with a passkey in the rider app. The session travels in
-                  a cookie the page cannot read, so no key is sent at all. */
+                  a cookie the page cannot read, so no key is sent at all.
+   While the page has owner access it also leaves a note on the phone, hn.ownerDevice = '1', so the rider app shows its
+   owner rows in the menu (the note holds no secret: this page still asks the server for every owner action). */
 import { FetchError, fetchJSON } from '../shared/fetch.js';
 
 /** @typedef {import('./data.js').Line} Line */
@@ -58,10 +60,30 @@ const TIMEOUT = 15000;
 const PUBLISH_TIMEOUT = 30000;
 /** The local test server and other static hosts answer like this: there is no API there. */
 const NOT_LIVE = new Set([404, 405, 501]);
+/** The note for the rider app's menu (contract v0.16): '1' while this phone has owner access. */
+const OWNER_DEVICE = 'hn.ownerDevice';
 
 let ownerKey = '';
 /** @type {Access} */
 let access = 'none';
+/** @type {() => void} told when the server says this page is not the owner any more (401) */
+let accessLost = () => {};
+
+/**
+ * Leave (or take away) the note that tells the rider app this phone is the owner's.
+ * @param {boolean} on
+ */
+export function markOwnerDevice(on) {
+  tryStorage(() => (on ? localStorage.setItem(OWNER_DEVICE, '1') : localStorage.removeItem(OWNER_DEVICE)), undefined);
+}
+
+/**
+ * Be told when an owner request is refused (401): the key is wrong now, or the owner's session ended.
+ * @param {() => void} listener
+ */
+export function onAccessLost(listener) {
+  accessLost = listener;
+}
 
 /**
  * Run a storage call; private browsing and blocked storage throw, which must never break the page.
@@ -131,16 +153,30 @@ const ownerHeaders = (extra = {}) =>
  * @param {{ method?: string, body?: unknown, timeout?: number, headers?: Record<string, string> }} [options]
  *   headers: used instead of the owner's (for the requests that must or must not carry the key)
  */
-function ownerRequest(path, { method = 'GET', body, timeout = TIMEOUT, headers } = {}) {
+async function ownerRequest(path, { method = 'GET', body, timeout = TIMEOUT, headers } = {}) {
   const json = body === undefined ? {} : { 'Content-Type': 'application/json' };
   /** @type {RequestInit & { timeout: number }} */
   const init = { method, headers: { ...(headers ?? ownerHeaders()), ...json }, cache: 'no-store', timeout };
   if (body !== undefined) init.body = JSON.stringify(body);
-  return fetchJSON(`api/${path}`, init);
+  try {
+    return await fetchJSON(`api/${path}`, init);
+  } catch (error) {
+    // an owner request refused: this page is not the owner any more (requests with their own headers decide this
+    // themselves: "who is signed in" is asked without a key, and a refused link only means signed out)
+    if (!headers && error instanceof FetchError && error.status === 401) accessLost();
+    throw error;
+  }
 }
 
 /** Ask the server whether the key is right. Resolves when it is; throws a FetchError when not. */
-export const checkKey = () => ownerRequest('owner', { headers: { Authorization: `Bearer ${ownerKey}` } });
+export async function checkKey() {
+  try {
+    return await ownerRequest('owner', { headers: { Authorization: `Bearer ${ownerKey}` } });
+  } catch (error) {
+    if (error instanceof FetchError && error.status === 401) accessLost();
+    throw error;
+  }
+}
 
 /**
  * Is a rider signed in to Hamba nami on this phone, and who? Never throws: no answer counts as nobody.
@@ -178,6 +214,12 @@ export const linkPasskey = () =>
  */
 export const publishLine = line => ownerRequest('lines', { method: 'POST', body: line, timeout: PUBLISH_TIMEOUT });
 
+/** Forget the key typed or kept on this phone (the owner's passkey session, if any, is not touched). */
+export function forgetOwnerKey() {
+  setOwnerKey('', false);
+  if (access === 'key') access = 'none';
+}
+
 /**
  * Take a published route down. Riders get the estimated route back.
  * @param {string} id
@@ -185,12 +227,39 @@ export const publishLine = line => ownerRequest('lines', { method: 'POST', body:
 export const takeDown = id => ownerRequest(`lines/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
 /**
- * Every published route. Anyone may read these; riders' phones load them too.
+ * Every published route. With owner access, the owner's list (GET /api/owner/lines), which also has the last 4
+ * characters of each route's permit number; otherwise the list riders' phones load (GET /api/lines), without them.
  * @returns {Promise<Line[]>}
  */
 export async function listPublished() {
+  // only once a way in was checked: a key typed but not checked yet is never sent (wrong keys pause owner actions)
+  if (access !== 'none') {
+    try {
+      const body = await ownerRequest('owner/lines');
+      return Array.isArray(body?.lines) ? body.lines : [];
+    } catch (error) {
+      // an older server has no owner list, and a refused key still may read the public one
+      if (!(error instanceof FetchError) || ![401, 404, 405].includes(error.status)) throw error;
+    }
+  }
   const body = await fetchJSON('api/lines', { cache: 'no-store', timeout: TIMEOUT });
   return Array.isArray(body?.lines) ? body.lines : [];
+}
+
+/**
+ * The published routes made from this permit before (both directions), so publishing now updates them. The number
+ * goes in the request's body only: never in the address, the phone's storage or a log.
+ * @param {string} number the permit number the owner confirmed
+ * @returns {Promise<Array<{ id: string, name: string, toward: string }>>} [] from a server that cannot tell yet
+ */
+export async function matchPermit(number) {
+  try {
+    const body = await ownerRequest('owner/permit-match', { method: 'POST', body: { number } });
+    return Array.isArray(body?.lines) ? body.lines.filter(line => line && typeof line.id === 'string') : [];
+  } catch (error) {
+    if (isNotLiveSite(error)) return []; // an older server, or the local test server: nothing to match
+    throw error;
+  }
 }
 
 /** @returns {Promise<ReviewSummary[]>} newest activity first */
@@ -259,9 +328,9 @@ export function explainError(error) {
   if (error.status === 0) return 'No connection, or the server did not answer. Try again when you have signal.';
   if (isNotLiveSite(error)) return 'Publishing only works on the live site.';
   if (error.status === 401 && access === 'account') {
-    return 'You are signed out of Hamba nami. Sign in again with your passkey, or type the owner key in step 1.';
+    return 'You are signed out of Hamba nami. Sign in again with your passkey, or type the owner key in Owner access.';
   }
-  if (error.status === 401) return 'That owner key is not right. Check it in step 1.';
+  if (error.status === 401) return 'That owner key is not right. Check it in Owner access.';
   if (error.status === 429) return 'Too many wrong owner keys. Owner actions are paused for an hour.';
   if (error.status === 503) return serverSaid || 'Publishing is not switched on yet.';
   return serverSaid || `The server could not do that (error ${error.status}).`;

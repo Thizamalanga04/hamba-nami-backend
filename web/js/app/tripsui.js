@@ -86,7 +86,7 @@ export function renderTripsRow() {
   if (!list.length) return;
   setHTML(
     box,
-    html`<h2 class="cap" id="tripsCap">Your trips</h2>
+    html`<h2 class="cap eyebrow" id="tripsCap">Your trips</h2>
       <div class="chiprow" role="group" aria-labelledby="tripsCap">
         ${list.map(
           t =>
@@ -109,7 +109,10 @@ function renderSave() {
   const saved = !!(trip && trip.saved);
   const btn = $('saveTrip');
   btn.setAttribute('aria-pressed', String(saved));
-  setHTML(btn, html`${icon(saved ? 'star-on' : 'star', 'inline')}${saved ? 'Saved' : 'Save'}`);
+  setHTML(
+    btn,
+    html`${icon(saved ? 'star-on' : 'star', 'inline')}<span class="btn-word">${saved ? 'Saved' : 'Save'}</span>`,
+  );
 }
 
 function toggleSaved() {
@@ -228,7 +231,7 @@ function row(/** @type {Trip} */ trip) {
 /** @param {string} title @param {string} id @param {Trip[]} trips */
 const group = (title, id, trips) =>
   trips.length
-    ? html`<h3 class="cap" id="${id}">${title}</h3>
+    ? html`<h3 class="cap eyebrow" id="${id}">${title}</h3>
         <ul class="td-list" aria-labelledby="${id}">
           ${trips.map(row)}
         </ul>`

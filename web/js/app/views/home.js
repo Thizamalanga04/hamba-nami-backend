@@ -4,14 +4,14 @@ import { dist } from '../../geo.js';
 import { nearby, plan as planRoutes } from '../../planner.js';
 import { $ } from '../../shared/dom.js';
 import { html, icon, nothing, setHTML } from '../../shared/html.js';
-import { toast } from '../../shared/toast.js';
+import { hideToast, isToastShown, toast } from '../../shared/toast.js';
 import { chooseDestination, openPick, openSearch } from '../actions.js';
 import { fitTo } from '../camera.js';
 import { DISTANCE } from '../config.js';
 import { startGPS } from '../gps.js';
 import { isMapReady } from '../mapview.js';
 import { lineById, origin, routeStatus } from '../planning.js';
-import { invalidate, registerView } from '../render.js';
+import { invalidate, onRender, registerView } from '../render.js';
 import { S, storage } from '../state.js';
 import { introShowing } from '../intro.js';
 import { leastSureLine, statusBadge, statusTag } from '../status.js';
@@ -206,7 +206,15 @@ function renderNear() {
       html`<button type="button" class="li" data-action="near" data-i="${i}">
         <span class="lic taxi">${icon('taxi')}</span>
         <span class="lt"><b>Toward ${shortName(n.toward)}</b
-          ><small>Stand on ${n.road || 'the main road'}${n.lines.length > 1 ? ` · ${n.lines.length} taxi lines` : ''}</small></span
+          ><small
+            ><span class="parts"
+              ><span>Stand on ${n.road || 'the main road'}</span>${
+                n.lines.length > 1
+                  ? html`<span><span class="sr-only">, </span>${n.lines.length} taxi lines</span>`
+                  : nothing
+              }</span
+            ></small
+          ></span
         >${statusTag(leastSureLine(n.lines.map(lineById)))}
       </button>`,
   );
@@ -226,7 +234,9 @@ function renderNear() {
       return html`<button type="button" class="li" data-action="line" data-id="${L.id}">
         <span class="lic taxi">${icon('taxi')}</span>
         <span class="lt"><b>${shortName(L.fromName || 'Pick-up')} ↔ ${shortName(L.toward)}</b
-          ><small>${L.via && L.via.length ? `Via ${L.via.slice(0, 3).join(', ')}` : 'Route from a taxi permit'}</small></span
+          ><small class="two"
+            >${L.via && L.via.length ? `Via ${L.via.slice(0, 3).join(', ')}` : 'Route from a taxi permit'}</small
+          ></span
         >${statusTag(shown)}
       </button>`;
     })}`;
@@ -279,15 +289,40 @@ function frameHome() {
     );
 }
 
-/** Touch phones, first visit: one tip about pressing and holding the map. */
+/** The screens where pressing and holding the map does something (actions.js dropPin): the tip belongs there. */
+const TIP_VIEWS = new Set(['home', 'preview']);
+/** a tip is on its way (it waits for a free moment) */
+let tipWaiting = false;
+
+/**
+ * Touch phones, first visit: one tip about pressing and holding the map, shown only while the map is in view, and
+ * never over a question or another message (it would push away a "Try again" or "What's new" button).
+ */
 function firstVisitTip() {
   // not behind the first-run intro: the tip waits until the rider is in the app (the intro redraws when it ends)
-  if (!S.net || introShowing() || storage.get('tip', false) || !matchMedia('(pointer: coarse)').matches) return;
-  storage.set('tip', true);
-  setTimeout(() => {
-    if (S.view === 'home') toast('Tip: press and hold the map to choose an exact spot.', { ms: 5000 });
-  }, 1500);
+  if (tipWaiting || !S.net || introShowing() || storage.get('tip', false) || !matchMedia('(pointer: coarse)').matches)
+    return;
+  tipWaiting = true;
+  const tryTip = () => {
+    if (S.view !== 'home') {
+      tipWaiting = false; // asked again when home is back
+      return;
+    }
+    if (isToastShown() || document.querySelector('dialog[open]')) {
+      setTimeout(tryTip, 1000);
+      return;
+    }
+    tipWaiting = false;
+    storage.set('tip', true);
+    toast('Tip: press and hold the map to choose an exact spot.', { ms: 5000, tag: 'map-tip' });
+  };
+  setTimeout(tryTip, 1500);
 }
+
+// the tip goes when the map is covered (search, Check routes) or pressing it does nothing there (pick, Go mode)
+onRender(() => {
+  if (!TIP_VIEWS.has(S.view)) hideToast('map-tip');
+});
 
 registerView('home', () => {
   renderChips();

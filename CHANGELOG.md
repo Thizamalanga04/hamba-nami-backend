@@ -1,3 +1,6 @@
+## v0.16.0 - 2026-12-24
+- v0.16.0: Owner dashboard with a left menu, camera permit scanner and a three-step checklist (permit number, region, taxi association) that publishes or updates the route; stronger privacy for names on permits; the app's own fonts; menu on the left; nothing cut short on small and sideways phones
+
 ## v0.15.0 - 2026-12-22
 - Accounts with passkeys (no e-mail, phone or password), yellow intro, menu and profile; your trips remembered; riders check and vote on taxi routes (CONFIRMED BY RIDERS / CHECK); owner page: take or upload a permit photo, permit checklist (FROM A TAXI PERMIT), rider reviews and feedback; updates reach phones sooner, Check for updates, What's new and Install on every phone
 

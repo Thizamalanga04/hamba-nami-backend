@@ -12,6 +12,15 @@ body {
 body {
   --sheet-max: min(46vh, 460px);
 }
+/* headings break into even lines, and paragraphs never end on one lonely word */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+p {
+  text-wrap: pretty;
+}
 .red {
   color: var(--red);
 }
@@ -73,8 +82,13 @@ body.no-map #nomap {
 body[data-view='pick'] #crosshair {
   display: block;
 }
+/* Everything drawn over the map (name tags, route bubbles, the map credit) is in the app's own faces, not the map
+   library's Helvetica/Arial (vendor/maplibre-gl.css sets that on .maplibregl-map; this file loads after it). */
+.maplibregl-map {
+  font-family: var(--font-text);
+}
 .maplibregl-ctrl-attrib {
-  font-size: 10px;
+  font-size: 11px;
   background: rgba(11, 14, 18, 0.7) !important;
   color: var(--mute);
 }
@@ -92,15 +106,21 @@ body[data-view='pick'] #crosshair {
   filter: invert(1);
 }
 
-/* round buttons over the map */
+/* Round buttons over the map. The menu button sits at the top left, where its menu slides in from (owner decision
+   v0.16); locate and "whole trip" stay in a column at the top right. Both corners keep clear of a notch. */
 #fabs {
   position: fixed;
-  right: var(--sp-3);
+  right: max(var(--sp-3), env(safe-area-inset-right));
   top: calc(var(--safe-t) + var(--sp-4));
   z-index: var(--z-controls);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--sp-3);
+}
+#menuBtn {
+  position: fixed;
+  left: max(var(--sp-3), env(safe-area-inset-left));
+  top: calc(var(--safe-t) + var(--sp-4));
 }
 .fab {
   width: var(--tap);
@@ -111,10 +131,17 @@ body[data-view='pick'] #crosshair {
   font-size: 22px;
   display: grid;
   place-items: center;
-  box-shadow: var(--shadow-1);
+  /* a hairline edge so the button holds its shape over the dark map */
+  box-shadow:
+    var(--shadow-1),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  transition:
+    transform var(--t-fast) var(--ease),
+    background-color var(--t-fast);
 }
 .fab:active {
   transform: scale(0.94);
+  background: var(--card-2);
 }
 #locate.on {
   color: var(--blue);
@@ -131,8 +158,9 @@ body[data-view='search'] #fabs,
 body:not([data-view='home']) #menuBtn {
   display: none;
 }
+/* in the route preview: just below the header, however tall its names make it (main.js measures --top-end) */
 body[data-view='preview'] #fabs {
-  top: calc(var(--safe-t) + 124px);
+  top: max(calc(var(--safe-t) + 124px), calc(var(--top-end, 0px) + var(--sp-2)));
 }
 /* in Go mode: just below the instruction card, however tall it is (main.js measures --instr-end) */
 body[data-view='ride'] #fabs {
@@ -202,22 +230,34 @@ body[data-view='ride'] #fabs {
   flex-direction: column;
   align-items: center;
 }
+.chipwrap[data-side='down'] {
+  flex-direction: column-reverse; /* below its point (no room above it): the tail points up (mapview.js placeTag) */
+}
+.chipwrap[data-side='down'] .tail {
+  transform: rotate(180deg);
+}
+/* a place's name, whole: a long one takes a second line rather than being cut short */
 .chip {
   display: flex;
   align-items: center;
   gap: 6px;
-  max-width: 62vw;
+  max-width: min(62vw, 260px);
+  transform: translateX(var(--shift, 0)); /* moved off its tail to stay beside the panel (mapview.js) */
   padding: 3px 9px 3px 6px;
   border: 2.5px solid #5b6576;
   border-radius: var(--r-sm);
   background: #1f2630;
   color: var(--ink);
-  font-size: 12.5px;
+  font-family: var(--font-text); /* place names: the text face, made to be read small */
+  font-size: 13px;
   font-weight: 800;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+  text-wrap: balance;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+.chip span {
+  min-width: 0;
 }
 .chip .ic {
   flex: none;
@@ -247,13 +287,16 @@ body[data-view='ride'] #fabs {
 .chip.start + .tail {
   border-top-color: var(--blue);
 }
+/* a route's bubble: its main words lettered like a rank sign (display face), the road under it in the text face */
 .bubble {
   padding: 5px 11px;
   border: 2px solid #5b6576;
   border-radius: var(--r-md);
   background: var(--card);
   color: #fff;
+  font-family: var(--font-display);
   font-size: var(--fs-sm);
+  font-stretch: 100%; /* its normal width, narrower than the headings: bubbles take less of the map */
   font-weight: 800;
   white-space: nowrap;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
@@ -266,7 +309,8 @@ body[data-view='ride'] #fabs {
   line-height: 1.2;
 }
 .bubble small {
-  font-size: 11px;
+  font-family: var(--font-text);
+  font-size: 12px;
   font-weight: 600;
   color: var(--mute);
 }
@@ -278,14 +322,69 @@ body[data-view='ride'] #fabs {
 .bubble.sel {
   border-color: var(--route);
 }
+/* Beside its route, on a tail that points at it (mapview.js placeBubbles): above the route ('up') or below it
+   ('down'). --tail keeps the tail over its point when the bubble moves sideways; a bubble standing farther off, to
+   keep clear of the routes, is joined to its point by a line --reach long. */
+.bubble[data-side] {
+  --edge: #5b6576;
+}
+.bubble.sel[data-side] {
+  --edge: var(--route);
+}
+.bubble[data-side]::after,
+.bubble[data-side]::before {
+  content: '';
+  position: absolute;
+  left: calc(50% + var(--tail, 0px) - 7px);
+  border: 0 solid transparent;
+}
+.bubble[data-side]::before {
+  left: calc(50% + var(--tail, 0px) - 1px);
+  width: 2px;
+  height: var(--reach, 0px);
+  background: var(--edge);
+}
+.bubble[data-side='up']::after {
+  top: 100%;
+  border-width: 9px 7px 0;
+  border-top-color: var(--edge);
+}
+.bubble[data-side='up']::before {
+  top: calc(100% + 7px);
+}
+.bubble[data-side='down']::after {
+  bottom: 100%;
+  border-width: 0 7px 9px;
+  border-bottom-color: var(--edge);
+}
+.bubble[data-side='down']::before {
+  bottom: calc(100% + 7px);
+}
+/* a small map (a narrow phone, or a phone held sideways): smaller route bubbles and name tags, so they fit beside the
+   round buttons and hide less of the routes (mapview.js measures them where they are) */
+@media (max-width: 380px), (orientation: landscape) and (max-height: 520px) {
+  .bubble {
+    padding: 3px 8px;
+    font-size: 12px;
+    line-height: 1.15;
+  }
+  .bubble small {
+    font-size: 11px;
+  }
+  .chip {
+    padding: 2px 7px 2px 5px;
+    font-size: 12px;
+  }
+}
 
 /* ---------- route preview header ---------- */
+/* the round buttons sit below it (#fabs), so it runs across the screen */
 #top {
   display: none;
   position: fixed;
   top: calc(var(--safe-t) + var(--sp-3));
   left: 10px;
-  right: 66px;
+  right: 10px;
   z-index: var(--z-controls);
   max-width: 600px;
   align-items: center;
@@ -308,6 +407,10 @@ body[data-view='preview'] #top {
   font-size: 22px;
   display: grid;
   place-items: center;
+  transition: background-color var(--t-fast);
+}
+.icon-btn:active {
+  background: rgba(255, 255, 255, 0.08);
 }
 #swap {
   color: var(--mute);
@@ -338,6 +441,18 @@ body[data-view='preview'] #top {
 }
 .row .clip {
   flex: 1;
+}
+/* the start and the destination in full: a long name takes a second line, never cut short */
+#top .row .clip {
+  padding: 3px 0;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  /* a very long name stops at three lines, so the map and the buttons keep their room */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 .row .ic {
   flex: none;
@@ -424,12 +539,15 @@ body[data-view='ride'] #instr {
 #instr-txt {
   min-width: 0;
 }
+/* the one big instruction: display face (base.css h2), wide like a destination board, a touch narrower than the
+   headings so "Taxi toward Durban CBD" keeps to two lines */
 #instr-big {
   margin: 0;
   font-size: 23px;
-  font-weight: 800;
-  line-height: 1.12;
-  letter-spacing: -0.01em;
+  font-stretch: 110%;
+  font-weight: 850;
+  line-height: 1.1;
+  letter-spacing: -0.005em;
   outline: none;
   overflow-wrap: break-word;
 }
@@ -574,19 +692,21 @@ body[data-view='ride'] #nav {
 /* shared pieces of the panel */
 .card {
   margin: var(--sp-3) 0;
-  padding: 14px;
+  padding: var(--sp-4);
   border-radius: var(--r-lg);
   background: var(--card-2);
 }
+/* card titles are headings in the display face (base.css), a size down so they sit with the text under them */
 .card-title {
   margin: 0;
-  font-size: 16px;
-  font-weight: 700;
+  font-size: var(--fs-lg);
+  line-height: 1.2;
 }
 .card p {
-  margin: 4px 0 0;
+  margin: var(--sp-1) 0 0;
   color: var(--mute);
   font-size: 14px;
+  line-height: 1.45;
 }
 .sg {
   display: flex;
@@ -594,10 +714,15 @@ body[data-view='ride'] #nav {
   gap: var(--sp-3);
 }
 .sg .card-title {
-  font-size: 18px;
+  font-size: 19px;
 }
 .sg-sure {
   margin: var(--sp-1) 0 0;
+}
+/* a ghost button on a card would be the card's own colour: an outline gives it its shape */
+.card .btn.ghost {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px #3a4555;
 }
 .sgi {
   flex: none;
@@ -615,32 +740,49 @@ body[data-view='ride'] #nav {
   font-size: 14px;
   color: var(--mute);
 }
+/* "Where to?": the one thing most riders came for, so it reads like a sign (display face, full white), not like an
+   empty box */
 .pill {
   width: 100%;
-  height: 52px;
+  height: 56px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 18px;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-5);
   border: 0;
   border-radius: var(--r-pill);
   background: var(--card-2);
-  color: var(--mute);
-  font-size: var(--fs-lg);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  color: var(--ink);
+  font: 700 var(--fs-lg) / 1.2 var(--font-display);
+  font-stretch: var(--display-stretch);
   text-align: left;
+  transition:
+    transform var(--t-fast) var(--ease),
+    background-color var(--t-fast);
+}
+.pill:active {
+  transform: scale(0.98);
+  background: #2c3542;
 }
 .pill span {
   flex: 1;
 }
 .pill .ic {
-  font-size: 21px;
+  font-size: 22px;
+  color: var(--route);
 }
+/* Chips scroll sideways; the last one fades at the edge so it is clear there are more */
 .chiprow {
   display: flex;
   gap: var(--sp-2);
-  padding: var(--sp-3) 0 2px;
+  /* runs to the panel's edge; room below for a chip's focus ring, room at the end so the last chip clears the fade */
+  margin-right: calc(-1 * var(--pad, var(--sp-4)));
+  padding: var(--sp-3) 32px 6px 0;
   overflow-x: auto;
   scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
 }
 .chiprow::-webkit-scrollbar {
   display: none;
@@ -652,13 +794,20 @@ body[data-view='ride'] #nav {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  padding: 0 15px;
+  padding: 0 var(--sp-4) 0 14px;
   border: 0;
   border-radius: var(--r-pill);
   background: var(--card-2);
   font-size: 14.5px;
   font-weight: 700;
   white-space: nowrap;
+  transition:
+    transform var(--t-fast) var(--ease),
+    background-color var(--t-fast);
+}
+.cc:active {
+  transform: scale(0.96);
+  background: #2c3542;
 }
 .cc .ic {
   flex: none;
@@ -668,13 +817,9 @@ body[data-view='ride'] #nav {
 .cc .clip {
   display: block;
 }
+/* group labels: the look is .eyebrow (base.css); this is their place in the panel */
 .cap {
-  margin: 14px 0 2px;
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--mute);
+  margin: var(--sp-4) 0 var(--sp-1);
 }
 .list {
   display: flex;
@@ -683,19 +828,29 @@ body[data-view='ride'] #nav {
 .li {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--sp-3);
   width: 100%;
-  min-height: var(--tap);
-  padding: 11px 2px;
+  min-height: 60px;
+  padding: var(--sp-3) 0;
   border: 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   background: none;
   text-align: left;
+  transition: background-color var(--t-fast);
+}
+.li:active {
+  background: rgba(255, 255, 255, 0.04);
+}
+/* full-width rows: the focus ring sits inside the row, so the panel's edge never cuts it */
+.li:focus-visible,
+.alt:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--r-sm);
 }
 .li .lic {
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: var(--r-sm);
   display: grid;
   place-items: center;
@@ -733,43 +888,101 @@ body[data-view='ride'] #nav {
   font-size: var(--fs-sm);
   color: var(--mute);
 }
+/* A taxi route's name in a list ("Toward Durban CBD") is lettered in the display face, a little narrower than the
+   headings so it fits two lines at most on a 320 px phone, never cut short. Place and road names stay in the text face. */
+#near .li b,
+.rv-row b {
+  font-family: var(--font-display);
+  font-stretch: 108%;
+  font-weight: 750;
+  font-size: 15px;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#near .li small {
+  margin-top: 3px;
+  white-space: normal;
+}
+/* the roads a line runs along: two lines at most */
+#near .li small.two {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+/* "Stand on Kenyon Howden Road · 4 taxi lines": each part stays whole and moves to the next line when there is no
+   room. Every part after the first starts with a dot; at the start of a line that dot falls in the space left of the
+   row, which the row's own edge (overflow: hidden on <small>) cuts away. */
+.parts {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -1em;
+}
+.parts > span {
+  position: relative;
+  min-width: 0;
+  padding-left: 1em;
+}
+.parts > span + span {
+  white-space: nowrap;
+}
+.parts > span + span::before {
+  content: '·' / '';
+  position: absolute;
+  left: 0;
+  width: 1em;
+  text-align: center;
+}
 /* How sure we are of a taxi line (js/app/status.js), in the colours of base.css: ESTIMATED gold, CONFIRMED green,
    FROM A TAXI PERMIT white with flag blue, CHECK a red outline (a warning, not a fact). The tag ends a row in a list,
-   the badge sits under a route (route preview, Go mode). */
+   the badge sits under a route (route preview, Go mode). Tags are lettered like small rank signs: the display face,
+   capitals, 12 px at least, one height (22 px) and one corner (6 px). */
+.tagx,
+.sure,
+.best {
+  font-family: var(--font-display);
+  font-stretch: var(--display-stretch);
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
 .tagx {
   flex: none;
   display: inline-flex;
   align-items: center;
-  padding: 2px 5px;
-  border-radius: 5px;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
   background: var(--gold);
   color: #000;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
+  font-size: 12px;
+  letter-spacing: 0.04em;
 }
 .tagx .ic {
   font-size: 14px;
 }
 .tagx.ok {
-  padding: 2px 3px;
+  padding: 0 4px;
   background: var(--route);
   color: var(--on-route);
 }
+/* the badge is the warning a rider must not miss: 12 px at least, a little less spacing so it still fits at 320 */
 .sure {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 7px;
+  gap: 5px;
+  min-height: 22px;
+  padding: 2px 7px;
   border-radius: 6px;
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  line-height: 1.2;
+  font-size: 12px;
+  letter-spacing: 0.04em;
   vertical-align: middle;
 }
 .sure .ic {
-  font-size: 13px;
+  flex: none;
+  font-size: 15px;
 }
 .sure.ok {
   background: var(--route);
@@ -786,8 +999,10 @@ body[data-view='ride'] #nav {
   color: #ff8a84;
   box-shadow: inset 0 0 0 1.5px var(--red);
 }
+/* the long warning ("CHECK: riders say this may be wrong") may wrap rather than run off a narrow phone */
 .sure.check {
   letter-spacing: 0.02em;
+  white-space: normal;
 }
 /* on the green Go-mode card: green and red need a white ground to be read */
 #instr .sure.ok {
@@ -825,7 +1040,7 @@ body[data-view='ride'] #nav {
   z-index: var(--z-screen);
   max-width: 640px;
   margin: 0 auto;
-  padding: calc(var(--safe-t) + 14px) 14px 0;
+  padding: calc(var(--safe-t) + var(--sp-3)) var(--sp-4) 0;
   flex-direction: column;
   background: var(--black);
 }
@@ -834,7 +1049,7 @@ body[data-view='search'] #search {
 }
 .sbar {
   flex: none;
-  height: 52px;
+  height: 56px; /* the same height as "Where to?" on home, so the box seems to open in place */
   display: flex;
   align-items: center;
   gap: 4px;
@@ -845,21 +1060,28 @@ body[data-view='search'] #search {
 .sbar:focus-within {
   box-shadow: 0 0 0 3px var(--route);
 }
+/* "Where to?" is lettered as on home's pill (display face, full white), so the box seems to open in place */
 .sbar input {
   flex: 1;
   min-width: 0;
   border: 0;
   background: none;
-  font-size: var(--fs-lg);
+  color: var(--ink);
+  font: 700 var(--fs-lg) / 1.2 var(--font-display);
+  font-stretch: var(--display-stretch);
   outline: none;
   -webkit-appearance: none;
+}
+.sbar input::placeholder {
+  color: var(--ink);
+  opacity: 1;
 }
 .sbar input::-webkit-search-cancel-button {
   display: none;
 }
 #s-quick {
   flex: none;
-  padding-top: 6px;
+  padding-top: var(--sp-2);
 }
 #s-list {
   flex: 1;
@@ -868,51 +1090,69 @@ body[data-view='search'] #search {
 }
 
 /* ---------- route preview ---------- */
+/* "1 taxi": the count is the headline of a route (never a time), in the display face like a route number */
+/* "1 taxi ESTIMATED ... No changes": how sure the route is stands on its first line, seen on every screen */
 .rt {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px;
+  gap: 6px var(--sp-2);
   margin-top: 2px;
+}
+.rt b,
+.rt small {
+  font-family: var(--font-display);
+  font-stretch: var(--display-stretch);
 }
 .rt b {
   font-size: var(--fs-hero);
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.03em;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.9;
+  letter-spacing: -0.02em;
 }
 .rt small {
   font-size: 19px;
-  font-weight: 700;
+  font-weight: 800;
 }
 #count {
   margin-left: auto;
   font-size: var(--fs-md);
+  font-weight: 600;
   color: var(--mute);
 }
 #via {
-  margin: 6px 0 0;
-  font-size: 15.5px;
-  font-weight: 600;
-  line-height: 1.35;
+  margin: var(--sp-2) 0 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #d3d9e2;
+}
+#via b {
+  font-weight: 750;
+  color: var(--ink);
 }
 #tag {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
-  margin: 4px 0 var(--sp-3);
+  margin: var(--sp-2) 0 var(--sp-3);
   font-size: 14px;
   font-weight: 700;
   color: var(--route);
 }
 .best {
-  padding: 2px 7px;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 7px;
   border-radius: 6px;
   background: var(--route);
   color: var(--on-route);
-  font-size: 11px;
-  font-weight: 800;
+  font-size: 12px;
   letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 /* the trip as a row of icons; shrinks to fit narrow phones */
@@ -1031,40 +1271,48 @@ body[data-view='search'] #search {
 
 /* other ways to go: real buttons */
 #alts {
-  margin-top: 14px;
-  padding-top: 4px;
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-1);
   border-top: 1px solid var(--line);
 }
 #alts .cap {
-  margin-top: 8px;
+  margin-top: var(--sp-3);
 }
 .alt {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
   width: 100%;
-  padding: var(--sp-3) 4px;
+  padding: var(--sp-3) var(--sp-1);
   border: 0;
   border-bottom: 1px solid var(--line);
   border-left: 4px solid transparent;
   background: none;
   text-align: left;
+  transition: background-color var(--t-fast);
+}
+.alt:active {
+  background: rgba(255, 255, 255, 0.04);
 }
 .alt.sel {
-  padding-left: 10px;
+  padding-left: var(--sp-3);
   border-left-color: var(--route);
-  background: rgba(34, 201, 138, 0.06);
+  background: rgba(34, 201, 138, 0.07);
 }
 .alt .t {
   min-width: 64px;
-  font-size: 22px;
-  font-weight: 800;
+  font-family: var(--font-display);
+  font-stretch: var(--display-stretch);
+  font-size: var(--fs-2xl);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
   white-space: nowrap;
 }
 .alt .t small {
   margin-left: 3px;
-  font-size: var(--fs-sm);
-  font-weight: 700;
+  font-size: var(--fs-xs);
+  font-weight: 800;
 }
 .alt .d {
   flex: 1;
@@ -1072,18 +1320,24 @@ body[data-view='search'] #search {
   display: flex;
   flex-direction: column;
 }
+/* "Toward Chatsworth Centre · via Glen Road": the via roads tell the ways apart, so they move to a second line
+   whole rather than being cut short (.parts; overflow: hidden cuts the dot at the start of a line) */
 .alt .v {
   font-size: 14px;
   font-weight: 600;
-  white-space: nowrap;
+  line-height: 1.3;
   overflow: hidden;
-  text-overflow: ellipsis;
+}
+.alt .v .parts > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .alt .g {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 6px;
+  gap: var(--sp-1) 6px;
+  margin: 3px 0 var(--sp-2);
   font-size: 12.5px;
   color: var(--mute);
 }
@@ -1183,20 +1437,33 @@ body[data-view='search'] #search {
   flex: 1;
   min-width: 0;
 }
+/* "Step 2 of 3" is read at a glance in a moving taxi: never cut or under a button. It wraps onto a second line
+   (between words, "Step 12" / "of 14") rather than run under the report button where the bar is narrow. */
 .navinfo b {
   display: block;
-  font-size: var(--fs-2xl);
+  font-family: var(--font-display);
+  font-stretch: 106%;
+  font-size: var(--fs-xl);
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   line-height: 1.1;
-  letter-spacing: -0.02em;
+  text-wrap: balance;
 }
+/* "Next: Taxi toward Durban CBD": where the next step goes is never cut short; it takes a second line */
 .navinfo span {
   display: block;
+  margin-top: 2px;
   font-size: var(--fs-sm);
+  line-height: 1.25;
   color: var(--mute);
-  white-space: nowrap;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  /* a very long place name stops at three lines, so the Go mode buttons stay where they are */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* report picker and the ad: just above the Go mode controls */
@@ -1254,10 +1521,11 @@ body[data-view='search'] #search {
 }
 #banner b {
   padding: 2px 6px;
-  border-radius: 5px;
+  border-radius: 6px;
   background: #fff;
   color: #000;
-  font-size: 10px;
+  font: 800 10px / 1.2 var(--font-display);
+  font-stretch: var(--display-stretch);
   letter-spacing: 0.08em;
 }
 #banner button {
@@ -1274,6 +1542,27 @@ body[data-view='search'] #search {
 }
 .toast {
   bottom: calc(var(--sheet-h, 140px) + 14px);
+}
+
+/* ---------- with a mouse: a light wash under the pointer (touch screens have the pressed look only) ---------- */
+@media (hover: hover) {
+  .li:hover,
+  .alt:hover {
+    background: rgba(255, 255, 255, 0.03);
+  }
+  .alt.sel:hover {
+    background: rgba(34, 201, 138, 0.1);
+  }
+  .cc:hover,
+  .pill:hover {
+    background: #2a3340;
+  }
+  .fab:hover {
+    background: var(--card-2);
+  }
+  .icon-btn:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
 }
 
 /* ---------- small phones (320-380 px wide) ---------- */
@@ -1295,7 +1584,7 @@ body[data-view='search'] #search {
     font-size: 30px;
   }
   .navinfo b {
-    font-size: 20px;
+    font-size: 18px;
   }
   .rt b {
     font-size: 36px;
@@ -1345,11 +1634,12 @@ body[data-view='search'] #search {
   body {
     --panel-w: min(420px, 46vw);
     --panel-gap: 12px;
+    --sheet-top: 128px; /* under the route preview's header */
   }
   #sheet {
     left: calc(var(--panel-gap) + env(safe-area-inset-left));
     right: auto;
-    top: calc(var(--safe-t) + 128px);
+    top: calc(var(--safe-t) + var(--sheet-top));
     bottom: var(--panel-gap);
     width: var(--panel-w);
     max-width: none;
@@ -1385,6 +1675,19 @@ body[data-view='search'] #search {
   }
   body[data-view='ride'] #sheet {
     top: auto;
+  }
+  /* the route preview's panel starts under its header, however many lines the names there take (main.js) */
+  body[data-view='preview'] #sheet {
+    top: max(calc(var(--safe-t) + var(--sheet-top)), calc(var(--top-end, 0px) + var(--panel-gap)));
+  }
+  /* the top of home's panel stays put while the rest of it scrolls: "Where to?" with the menu button beside it */
+  body[data-view='home'] .find {
+    position: sticky;
+    top: -14px; /* the panel's own top padding: the bar sticks to the panel's very edge, so no list shows above it */
+    z-index: 1;
+    margin: -14px calc(-1 * var(--pad)) 0;
+    padding: 14px var(--pad) 0 calc(var(--pad) + var(--tap) + var(--sp-2));
+    background: var(--card);
   }
   #top,
   #instr,
@@ -1422,13 +1725,21 @@ body[data-view='search'] #search {
     top: calc(var(--safe-t) + var(--panel-gap));
     right: calc(var(--panel-gap) + env(safe-area-inset-right));
   }
+  /* the panel fills the left edge here: the menu button sits at its top left, beside "Where to?", where the menu
+     slides in from (as on a phone held upright) */
+  #menuBtn {
+    top: calc(var(--safe-t) + var(--panel-gap) + 14px + (56px - var(--tap)) / 2);
+    left: calc(env(safe-area-inset-left) + var(--panel-gap) + var(--sp-4));
+  }
   #crosshair {
     top: 50%;
     left: calc((var(--panel-w) + var(--panel-gap) + 100vw) / 2);
   }
+  /* messages sit over the panel, never wider than it */
   .toast {
-    left: calc(var(--panel-w) / 2 + var(--panel-gap));
+    left: calc(env(safe-area-inset-left) + var(--panel-gap) + var(--panel-w) / 2);
     bottom: var(--sp-5);
+    max-width: var(--panel-w);
   }
   .maplibregl-ctrl-bottom-right {
     bottom: 0;
@@ -1442,8 +1753,8 @@ body[data-view='search'] #search {
   .row {
     min-height: 40px;
   }
-  #sheet {
-    top: calc(var(--safe-t) + 112px);
+  body {
+    --sheet-top: 112px;
   }
   #instr {
     padding: 10px var(--sp-3);
@@ -1459,5 +1770,40 @@ body[data-view='search'] #search {
   }
   #instr-sub {
     font-size: var(--fs-sm);
+  }
+  /* Go mode: the panel is a little wider and the round buttons a little smaller (still 48 px to tap), so "Step 2 of
+     3" fits between them; a long count wraps onto a second line */
+  body[data-view='ride'] {
+    --panel-w: min(420px, max(46vw, 320px));
+  }
+  #nav {
+    gap: var(--sp-2);
+  }
+  .rnd {
+    width: 48px;
+    height: 48px;
+    font-size: 20px;
+  }
+  .go {
+    width: 60px;
+    height: 60px;
+    font-size: 30px;
+  }
+  .navinfo b {
+    font-size: 18px;
+    font-stretch: 100%;
+  }
+}
+/* the shortest sideways phones (568x320): a smaller "1 taxi", so a two-line CHECK warning still ends above Save, Share
+   and Go now */
+@media (orientation: landscape) and (max-height: 340px) {
+  .rt {
+    gap: 4px var(--sp-2);
+  }
+  .rt b {
+    font-size: 30px;
+  }
+  .rt small {
+    font-size: 16px;
   }
 }

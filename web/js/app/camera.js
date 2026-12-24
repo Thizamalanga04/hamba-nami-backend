@@ -2,7 +2,7 @@
    for them; in Go mode the camera follows the rider and turns the way they are going. */
 import { bearing, dist } from '../geo.js';
 import { $, reducedMotion } from '../shared/dom.js';
-import { DISTANCE } from './config.js';
+import { CAMERA, DISTANCE } from './config.js';
 import { getMap } from './mapview.js';
 import { origin } from './planning.js';
 import { S } from './state.js';
@@ -31,37 +31,89 @@ function topCover() {
   return bottom;
 }
 
-/** Room to leave around a trip so nothing hides under the panel or the header. Never more than the map can give. */
+/** Room kept between a name tag or bubble and the panel, a button or the screen's edge (pixels). */
+const EDGE = 8;
+
+/** A box on screen, in pixels. @typedef {{ left: number, top: number, right: number, bottom: number }} Box */
+
+/** Where an element is on screen, or null when it is not shown. @param {Element | null} el @returns {Box | null} */
+function boxOf(el) {
+  if (!el || !el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') return null;
+  const b = el.getBoundingClientRect();
+  return { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
+}
+
+/** The controls drawn over the map: the round buttons, the map credit and (on a computer) the zoom buttons. */
+function mapControls() {
+  /** @type {Element[]} */
+  const els = [$('menuBtn'), $('locate'), $('recenter')];
+  els.push(...document.querySelectorAll('.maplibregl-ctrl-attrib, .maplibregl-ctrl-group'));
+  return /** @type {Box[]} */ (els.map(boxOf).filter(Boolean));
+}
+
+/** Room above a trip for the name tags and route bubbles that stand over its ends (pixels). */
+const LABEL_ROOM = 56;
+/** However small the map, a trip is never squeezed into less than this height (pixels). */
+const LEAST_TRIP = 100;
+
+/**
+ * Room to leave around a trip so nothing hides under the panel, the header, the round buttons or the map credit, with
+ * room for the name tags and route bubbles over it. Never more than the map can give.
+ */
 function padding() {
   const m = getMap();
   const h = m ? m.getContainer().clientHeight : innerHeight;
   const w = m ? m.getContainer().clientWidth : innerWidth;
+  // the column of round buttons at the right, and the map credit at the bottom
+  const fabs = boxOf($('locate'));
+  const right = Math.min(fabs ? w - fabs.left + 2 * EDGE : 76, w * 0.25);
+  const credit = boxOf(document.querySelector('.maplibregl-ctrl-attrib'));
+  const creditRoom = (credit ? credit.bottom - credit.top : 20) + 2 * EDGE;
   if (SIDE_PANEL.matches) {
+    // the header sits over the panel, not the map: the top only keeps room for a name tag over the trip
     const panel = $('sheet').getBoundingClientRect();
     const left = Math.min(panel.right + 40, w * 0.6);
-    return { top: Math.min(topCover() + 30, h * 0.3), bottom: 40, left, right: 60 };
+    return { top: Math.min(LABEL_ROOM + EDGE, h * 0.2), bottom: Math.min(creditRoom + EDGE, h * 0.2), left, right };
   }
-  // name tags (start, destination, bubbles) stand above their point: leave room for them at the top
-  let top = Math.max(topCover(), 24) + 56;
-  let bottom = sheetHeight() + 30;
-  // a short screen: keep at least 30% of the map for the trip itself
-  const spare = h * 0.7;
-  if (top + bottom > spare) {
-    const k = spare / (top + bottom);
-    top *= k;
-    bottom *= k;
-  }
-  // the right side has the round buttons (48 px + margins)
-  return { top, bottom, left: Math.min(56, w * 0.14), right: Math.min(76, w * 0.2) };
+  // under the header, with room for a name tag; above the panel and the map credit
+  const below = Math.max(topCover(), 24) + EDGE;
+  const above = sheetHeight() + creditRoom;
+  // a short screen: the name tags' room goes first, so the trip keeps a useful height
+  const room = Math.max(0, Math.min(LABEL_ROOM, h - below - above - LEAST_TRIP));
+  return { top: below + room, bottom: above, left: Math.min(56, w * 0.14), right };
 }
 
-/** The part of the map not covered by the panel and the header, in pixels (where a trip is shown). */
+/**
+ * Where the camera is going while it moves to show a trip (fitTo), so the map's labels can be placed for that view
+ * before it gets there. @type {{ center: LngLat, zoom: number } | null}
+ */
+let aim = null;
+
+/**
+ * The part of the map the name tags and bubbles must stay in (roomLeft to roomRight, roomTop to roomBottom: beside the
+ * panel when it sits at the side, between the header and the panel when it is at the bottom, never under them), the
+ * controls over the map they must keep clear of (avoid: the round buttons, the map credit), and where the camera is
+ * going while it moves to show the trip (aim).
+ */
 export function visibleArea() {
   const m = getMap();
   const w = m ? m.getContainer().clientWidth : innerWidth;
   const h = m ? m.getContainer().clientHeight : innerHeight;
-  const p = padding();
-  return { width: Math.max(80, w - p.left - p.right), height: Math.max(80, h - p.top - p.bottom) };
+  const side = SIDE_PANEL.matches;
+  return {
+    aim,
+    roomLeft: (side ? $('sheet').getBoundingClientRect().right : 0) + EDGE,
+    roomRight: w - EDGE,
+    // (the flag bar runs along the top of the screen)
+    roomTop: Math.max(side ? 0 : topCover(), $('flagbar').getBoundingClientRect().bottom) + EDGE,
+    roomBottom: h - (side ? 0 : sheetHeight()) - EDGE,
+    avoid: mapControls().map(c => ({
+      left: c.left - EDGE,
+      top: c.top - EDGE,
+      right: c.right + EDGE,
+      bottom: c.bottom + EDGE,
+    })),
+  };
 }
 
 /**
@@ -83,27 +135,33 @@ export function fitTo(points, options = {}) {
     n = Math.max(n, p[1]);
   }
   m.setPadding(NO_PADDING);
+  /** @type {[[number, number], [number, number]]} */
+  const bounds = [
+    [w, s],
+    [e, n],
+  ];
+  const fit = {
+    padding: padding(),
+    maxZoom: options.maxZoom || CAMERA.fitMaxZoom,
+    duration: duration(700),
+    pitch: 0,
+    bearing: options.bearing || 0,
+  };
   try {
-    m.fitBounds(
-      [
-        [w, s],
-        [e, n],
-      ],
-      {
-        padding: padding(),
-        maxZoom: options.maxZoom || 16,
-        duration: duration(700),
-        pitch: 0,
-        bearing: options.bearing || 0,
-      },
-    );
+    // where it is going (the same sum fitBounds makes), for the labels placed while it moves (mapview.js)
+    const to = m.cameraForBounds(bounds, fit);
+    const c = to && to.center ? maplibregl.LngLat.convert(to.center) : null;
+    aim = c && to && to.zoom != null ? { center: [c.lng, c.lat], zoom: Math.min(to.zoom, fit.maxZoom) } : null;
+    m.fitBounds(bounds, fit);
   } catch {
     // the map is too small for the padding (e.g. while the phone rotates): the next move fixes it
+    aim = null;
   }
 }
 
-/** Show the whole trip: in the route preview every option (so their bubbles show), in Go mode the chosen one. */
-export function fitTrip() {
+/** The points of the trip the camera shows: in the route preview every option (so their bubbles show), in Go mode
+ * the chosen one. */
+export function tripPoints() {
   const O = origin();
   const shown = S.view === 'preview' ? S.opts : S.opts.slice(S.sel, S.sel + 1);
   /** @type {LngLat[]} */
@@ -111,7 +169,12 @@ export function fitTrip() {
   for (const o of shown) for (const leg of o.legs) pts.push(...(leg.geom || [leg.from, leg.to]));
   if (O) pts.push(O.p);
   if (S.to) pts.push(S.to.p);
-  fitTo(pts);
+  return pts;
+}
+
+/** Show the whole trip (tripPoints). */
+export function fitTrip() {
+  fitTo(tripPoints());
 }
 
 /** Move the map to a point without changing how it is turned. */

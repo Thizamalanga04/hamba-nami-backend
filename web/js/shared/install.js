@@ -250,7 +250,7 @@ export async function promptInstall() {
 /** @param {HowTo} how */
 function showSteps({ lead, steps }) {
   return openDialog({
-    title: 'Install Hamba nami',
+    title: 'Install Hamba\u00a0nami', // a no-break space: the name stays on one line
     body: html`<p>${lead}</p>
       <ol class="howto" role="list">
         ${steps.map(step => html`<li><span class="howto-ic">${GLYPHS[step.glyph]}</span><span>${step.text}</span></li>`)}

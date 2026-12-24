@@ -3,8 +3,9 @@
    nickname. Like a referee's desk for peer review, the owner can:
      - Hide a way riders suggested (riders stop seeing it and its votes stop counting), Block a rider (their votes
        weigh nothing), or Reset votes (start the line's review again);
-     - "Use this way": the way goes into step 3 as map points about every 400 m, is drawn along the real roads, and
-       once the owner has checked it on the map it is published as CONFIRMED BY RIDERS in place of the line voted on.
+     - "Use this way": the way goes into the route step of "Scan a permit" as map points about every 400 m, is drawn
+       along the real roads, and once the owner has checked it on the map it is published as CONFIRMED BY RIDERS in
+       place of the line voted on.
    Votes and ways come from the server as riders sent them; nicknames are shown as plain text, never as markup. */
 import { $, delegate, reducedMotion } from '../shared/dom.js';
 import { html, icon, nothing, setHTML } from '../shared/html.js';
@@ -15,9 +16,10 @@ import { say } from '../shared/announce.js';
 import { dist } from '../permit.js';
 import { blockRider, explainError, getReview, hideSuggestion, isNotLiveSite, listReviews, resetVotes } from './api.js';
 import { findLine, loadRoadMap } from './data.js';
-import { getDraft, openRiderWay } from './editor.js';
+import { openRiderWay } from './editor.js';
 import { clearMessage, formatDate, formatKm, showMessage } from './feedback.js';
-import { publishedView } from './publish.js';
+import { isPublishing, publishedView } from './publish.js';
+import { scanProgress } from './scan.js';
 
 /** @typedef {import('../geo.js').LngLat} LngLat */
 /** @typedef {import('./data.js').Line} Line */
@@ -31,6 +33,7 @@ import { publishedView } from './publish.js';
  * @typedef {object} ReviewEvents
  * @property {() => void} onChange what the map shows changed
  * @property {(points: number[][]) => void} fit show these points on the map
+ * @property {(shown: boolean) => void} showMap a review was opened (true: the map is needed) or closed (false)
  */
 
 /**
@@ -60,6 +63,8 @@ const REASONS = {
 
 /** @type {ReviewSummary[]} */
 let summaries = [];
+/** @type {'locked' | 'loading' | 'ok' | 'error' | 'local'} */
+let listState = 'locked';
 /** @type {OpenReview | null} */
 let open = null;
 /** @type {string | null} the way picked with Show: drawn bold */
@@ -70,13 +75,13 @@ let listAsked = 0;
 let events;
 
 /**
- * Wire up the Rider reviews card. Call once when the page starts; the list loads once the page can act as the owner.
+ * Wire up the Rider reviews view. Call once when the page starts; the list loads once the page can act as the owner.
  * @param {ReviewEvents} handlers
  */
 export function startReviews(handlers) {
   events = handlers;
   $('reviewsRefresh').addEventListener('click', () => loadReviews());
-  delegate($('s-reviews'), 'click', {
+  delegate($('v-reviews'), 'click', {
     open: data => openReview(data.id),
     close: () => closeReview(),
     'show-way': data => showWay(data.id),
@@ -87,6 +92,9 @@ export function startReviews(handlers) {
     reset: () => confirmReset(),
   });
 }
+
+/** How many lines riders voted on, and whether the list could be loaded (for the overview). */
+export const reviewsCount = () => ({ state: listState, count: summaries.length });
 
 /** What the map shows for the open review, or null when none is open. Hidden ways are not drawn. */
 export function reviewView() {
@@ -106,7 +114,8 @@ export async function loadReviews() {
   const list = $('reviews');
   const asked = ++listAsked;
   $('reviewsRefresh').hidden = false;
-  if (!summaries.length) setHTML(list, html`<li class="live-none">Loading…</li>`);
+  if (listState !== 'ok') listState = 'loading';
+  if (!summaries.length) setHTML(list, html`<li class="empty">Loading…</li>`);
   /** @type {ReviewSummary[]} */
   let loaded;
   try {
@@ -114,21 +123,23 @@ export async function loadReviews() {
   } catch (error) {
     if (asked !== listAsked) return;
     summaries = [];
+    listState = isNotLiveSite(error) ? 'local' : 'error';
     const text = isNotLiveSite(error)
       ? 'Rider reviews show here on the live site.'
       : `Could not load the rider reviews. ${explainError(error)}`;
-    setHTML(list, html`<li class="live-none">${text}</li>`);
+    setHTML(list, html`<li class="empty">${text}</li>`);
     if (!(error instanceof FetchError)) throw error; // a bug, not the network: let the error log keep it
     return;
   }
   const names = await Promise.all(loaded.map(summary => lineName(summary.line)));
   if (asked !== listAsked) return;
   summaries = loaded;
+  listState = 'ok';
   setHTML(
     list,
     summaries.length
       ? html`${summaries.map((summary, i) => summaryRow(summary, names[i]))}`
-      : html`<li class="live-none">No votes yet. Lines riders vote on show here.</li>`,
+      : html`<li class="empty">${icon('vote', 'empty-icon')}<span><b>No votes yet.</b> Lines riders vote on show here.</span></li>`,
   );
 }
 
@@ -204,7 +215,7 @@ async function openReview(id) {
   events.onChange();
   fitToReview();
   $('h-review').focus({ preventScroll: true });
-  $('review').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  $('reviewPane').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
 }
 
 /**
@@ -253,7 +264,7 @@ function renderDetail() {
   const visibleWays = detail.suggestions.filter(way => !way.hidden).length;
   setHTML(
     box,
-    html`<h3 id="h-review" tabindex="-1">${name}</h3>
+    html`<h2 id="h-review" tabindex="-1">${name}</h2>
       <p class="rv-state">
         ${icon(state.icon, `rv-icon ${detail.review?.s ?? 'none'}`)}
         <span>${state.words}<small>${counts(detail.review, visibleWays)}</small></span>
@@ -261,7 +272,7 @@ function renderDetail() {
       <p class="fine">
         On the map: the line riders voted on is gold${visibleWays ? ', and each other way has its own colour' : ''}.
       </p>
-      <h4 id="h-ways">Other ways riders rode</h4>
+      <h3 id="h-ways">Other ways riders rode</h3>
       ${
         detail.suggestions.length
           ? html`<ul class="ways" aria-labelledby="h-ways">
@@ -269,7 +280,7 @@ function renderDetail() {
           </ul>`
           : html`<p class="fine">None yet.</p>`
       }
-      <h4 id="h-votes">Votes</h4>
+      <h3 id="h-votes">Votes</h3>
       ${
         detail.votes.length
           ? html`<ul class="votes" aria-labelledby="h-votes">
@@ -284,7 +295,10 @@ function renderDetail() {
         <button type="button" class="btn ghost small" data-action="close">${icon('close')}Close</button>
       </div>`,
   );
-  box.hidden = false;
+  if ($('reviewPane').hidden) {
+    $('reviewPane').hidden = false;
+    events.showMap(true);
+  }
 }
 
 /**
@@ -363,7 +377,8 @@ function closeReview() {
   open = null;
   shownWay = null;
   setHTML($('review'), nothing);
-  $('review').hidden = true;
+  $('reviewPane').hidden = true;
+  events.showMap(false);
   clearMessage($('reviewMsg'));
   markOpenRow();
   events.onChange();
@@ -394,7 +409,7 @@ function showWay(id) {
 }
 
 /**
- * "Use this way": into step 3 as map points, drawn along the real roads, ready to check and publish.
+ * "Use this way": into the route step as map points, drawn along the real roads, ready to check and publish.
  * @param {string} id
  */
 async function useWay(id) {
@@ -408,17 +423,28 @@ async function useWay(id) {
     );
     return;
   }
-  const draft = getDraft();
-  if (draft.items.length || draft.route) {
+  if (isPublishing()) {
+    showMessage($('reviewMsg'), 'A route is being published. Try again once it is done.', 'bad');
+    return;
+  }
+  // any scan with work that is not published (from a photo with words to a drawn route) is asked about first; a
+  // finished one is not (it is published)
+  const scan = scanProgress();
+  if (scan.busy) {
     const answer = await openDialog({
-      title: `Use way ${found.n} in step 3?`,
-      body: html`<p>It takes the place of the route in step 3. Nothing has been published yet.</p>`,
+      title: `Use way ${found.n} for the route?`,
+      body: scan.riders
+        ? html`<p>It takes the place of the riders’ way you are working on in Scan a permit. That way is not published.</p>`
+        : html`<p>
+            It takes the place of the permit scan you are working on: its photo, checklist and route are put away.
+            Nothing of it has been published.
+          </p>`,
       buttons: [
-        { label: 'Keep step 3', value: 'keep' },
+        { label: 'Keep my scan', value: 'keep' },
         { label: 'Use this way', value: 'use', primary: true },
       ],
     });
-    if (answer !== 'use') return;
+    if (answer !== 'use' || isPublishing()) return;
   }
   showMessage($('reviewMsg'), 'Getting the road map…');
   const roads = await loadRoadMap().catch(() => null);

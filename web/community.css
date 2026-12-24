@@ -28,6 +28,30 @@
     padding: 0 var(--sp-3);
   }
 }
+/* A narrow panel (a small phone, or a phone held sideways with the panel at the side): Save and Share show only their
+   icons (their words stay for screen readers), so Go now keeps its icon and words and all three fit inside it. */
+#plan {
+  container: plan / inline-size;
+}
+@container plan (max-width: 330px) {
+  #planBtns {
+    grid-template-columns: auto auto 1fr;
+  }
+  #saveTrip,
+  #share {
+    width: 50px;
+    min-width: 0;
+    padding: 0;
+  }
+  #planBtns .btn-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
 #saveTrip[aria-pressed='true'] .ic {
   color: var(--gold);
 }
@@ -209,8 +233,7 @@ body[data-view='review'] #sheet {
 }
 .rv-head h2 {
   margin: 0;
-  font-size: 19px;
-  font-weight: 750;
+  font-size: var(--fs-xl);
   outline: none;
 }
 .rv-intro {
@@ -269,6 +292,12 @@ body[data-view='review'] #sheet {
   border-radius: var(--r-lg);
   background: var(--card-2);
   text-align: left;
+  transition:
+    border-color var(--t-fast),
+    transform var(--t-fast) var(--ease);
+}
+.rv-choice:active {
+  transform: scale(0.98);
 }
 .rv-choice[aria-pressed='true'] {
   border-color: var(--route);

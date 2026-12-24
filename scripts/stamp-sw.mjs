@@ -116,7 +116,12 @@ export function importsOf(source) {
  */
 export function cssImportsOf(css) {
   const code = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  return [...code.matchAll(/@import\s+(?:url\(\s*)?(['"]?)([^'")\s;]+)\1/g)].map(match => match[2]);
+  const imports = [...code.matchAll(/@import\s+(?:url\(\s*)?(['"]?)([^'")\s;]+)\1/g)].map(match => match[2]);
+  // the font files of @font-face rules, so the app's own letters work offline from the first visit
+  const fonts = [...code.matchAll(/@font-face\s*\{([^}]*)\}/g)].flatMap(([, rule]) =>
+    [...rule.matchAll(/url\(\s*(['"]?)([^'")\s]+)\1\s*\)/g)].map(match => match[2]),
+  );
+  return [...imports, ...fonts];
 }
 
 /** @param {string} address */

@@ -19,6 +19,39 @@ async function axe(page) {
 }
 
 const title = page => page.locator('#intro-title');
+
+/** Are these two words of the heading on the same line? (A no-break space keeps "Hamba nami" together.) */
+const onOneLine = (page, a, b) =>
+  title(page).evaluate(
+    (el, [first, second]) => {
+      const text = /** @type {Text} */ (el.firstChild);
+      const top = word => {
+        const range = document.createRange();
+        const at = text.data.indexOf(word);
+        range.setStart(text, at);
+        range.setEnd(text, at + word.length);
+        return Math.round(range.getBoundingClientRect().top);
+      };
+      return top(first) === top(second);
+    },
+    [a, b],
+  );
+
+/** Is the element wholly on the screen as it is (no scrolling)? */
+const onScreen = (page, selector) =>
+  page.locator(selector).evaluate(el => {
+    const box = el.getBoundingClientRect();
+    return box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth;
+  });
+/**
+ * Wait until the intro's animations (the name rising into place, the buttons fading in) have finished, so sizes are
+ * measured with everything at rest.
+ */
+const settled = page =>
+  page
+    .locator('#intro')
+    .evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished.catch(() => null))));
+
 /** The app's own parts behind the intro, which must be unreachable while it shows. */
 const BEHIND = ['sheet', 'fabs', 'map', 'top'];
 const inert = (page, id) => page.locator(`#${id}`).evaluate(el => el.inert);
@@ -47,6 +80,7 @@ test('a first visit: yellow intro, continue as guest, the access page, Start, th
   await guest.click();
   await expect(title(page)).toHaveText('Let Hamba nami help you');
   await expect(title(page)).toBeFocused();
+  expect(await onOneLine(page, 'Hamba', 'nami'), 'the name is not split over two lines').toBe(true);
   // location was allowed on an earlier visit (the test browser allows it): nothing is asked, it says so
   await expect(page.locator('#intro-loc')).toHaveText('Allowed');
   await expect(page.getByRole('button', { name: 'Install the app' })).toBeVisible();
@@ -82,6 +116,39 @@ test('a first visit: yellow intro, continue as guest, the access page, Start, th
   await expect(page.locator('#near .li').first()).toBeVisible();
   await expect(page.locator('#intro')).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.classList.contains('intro'))).toBe(false);
+});
+
+// A slow start (a busy phone): the page is drawn late, so the name starts rising late. The buttons once came on a
+// timer and showed up while the name was still rising, its line a few pixels from Log in. They wait for the name now.
+test('on a slow start the buttons come only once the name has risen into place', async ({ page }) => {
+  await page.addInitScript(() => {
+    // what the screen looked like the moment the buttons appeared
+    new MutationObserver(changes => {
+      for (const { target } of changes) {
+        if (!(target instanceof HTMLElement) || target.id !== 'intro-act' || target.hidden || window.__revealed)
+          continue;
+        const mark = /** @type {HTMLElement} */ (document.querySelector('.intro-mark'));
+        const line = /** @type {HTMLElement} */ (document.querySelector('.intro-line'));
+        const login = /** @type {HTMLElement} */ (document.getElementById('intro-main'));
+        window.__revealed = {
+          inPlace: new DOMMatrixReadOnly(getComputedStyle(mark).transform).isIdentity,
+          rising: mark.getAnimations().filter(a => a.playState === 'running').length,
+          gap: login.getBoundingClientRect().top - line.getBoundingClientRect().bottom,
+        };
+      }
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    // the phone is busy for a second after the intro is set up, before the first frame is drawn
+    document.addEventListener('DOMContentLoaded', () => {
+      const until = performance.now() + 1000;
+      while (performance.now() < until);
+    });
+  });
+  await page.goto('');
+  await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible();
+  const atReveal = await page.evaluate(() => window.__revealed);
+  expect(atReveal.rising, 'the name had stopped rising').toBe(0);
+  expect(atReveal.inPlace, 'the name was in its place').toBe(true);
+  expect(atReveal.gap, 'room between the line and Log in').toBeGreaterThanOrEqual(12);
 });
 
 test.describe('with reduced motion', () => {
@@ -157,4 +224,66 @@ test('without passkeys the log-in step says so plainly and offers to continue as
   await expect(page.getByRole('button', { name: 'Log in with your passkey' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Continue as guest' }).click();
   await expect(title(page)).toHaveText('Let Hamba nami help you');
+});
+
+// A phone held sideways, a small phone with little height, and small phones just taller than the short-screen rule
+// (520 px), where the line under the name once touched Log in: nothing to scroll to before you can start, and room
+// between the line and the buttons.
+for (const [width, height] of [
+  [844, 390],
+  [667, 375],
+  [320, 460],
+  [320, 521],
+  [320, 530],
+  [320, 560],
+]) {
+  test(`${width}x${height}: the name, its line and both buttons fit on the screen without scrolling`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('');
+    await expect(page.getByRole('button', { name: 'Continue as guest' })).toBeVisible();
+    await settled(page);
+    for (const part of ['#intro-title', '.intro-line', '#intro-main', '#intro-guest']) {
+      expect(await onScreen(page, part), `${part} is on the screen`).toBe(true);
+    }
+    expect(await page.locator('#intro').evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
+    const lineEnds = await page.locator('.intro-line').evaluate(el => el.getBoundingClientRect().bottom);
+    const loginStarts = await page.locator('#intro-main').evaluate(el => el.getBoundingClientRect().top);
+    expect(loginStarts - lineEnds, 'room between the line and Log in').toBeGreaterThanOrEqual(12);
+  });
+}
+
+test.describe('on a phone held sideways', () => {
+  test.use({ viewport: { width: 667, height: 375 } });
+
+  test("each step opens at its top, even after scrolling down to the last one's buttons", async ({ page }) => {
+    await page.goto('');
+    await page.getByRole('button', { name: 'Log in' }).click();
+    await expect(title(page)).toHaveText('Log in or create an account');
+    const intro = page.locator('#intro');
+    await intro.evaluate(el => (el.scrollTop = el.scrollHeight)); // down to "Continue as guest"
+    expect(await intro.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    await page.getByRole('button', { name: 'Continue as guest' }).click();
+    await expect(title(page)).toHaveText('Let Hamba nami help you');
+    expect(await intro.evaluate(el => el.scrollTop)).toBe(0);
+    expect(await onScreen(page, '#intro-back')).toBe(true);
+    expect(await onScreen(page, '#intro-title')).toBe(true);
+
+    await intro.evaluate(el => (el.scrollTop = el.scrollHeight)); // down to Start
+    await page.getByRole('button', { name: 'Back' }).click();
+    await expect(title(page)).toHaveText('Log in or create an account');
+    expect(await intro.evaluate(el => el.scrollTop)).toBe(0);
+  });
+});
+
+test.describe('320 px wide', () => {
+  test.use({ viewport: { width: 320, height: 640 } });
+
+  test('the access page keeps "Hamba nami" on one line', async ({ page }) => {
+    await page.goto('');
+    await page.getByRole('button', { name: 'Continue as guest' }).click();
+    await expect(title(page)).toHaveText('Let Hamba nami help you');
+    expect(await onOneLine(page, 'Hamba', 'nami')).toBe(true);
+  });
 });

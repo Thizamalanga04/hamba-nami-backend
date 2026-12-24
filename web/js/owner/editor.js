@@ -1,9 +1,10 @@
-/* Step 3: the route. The roads found on the permit become a list the owner checks and fixes, like a to-do list:
+/* "Scan a permit", step 3: the route. The roads found on the permit become a list the owner checks and fixes, like a to-do list:
    move a road up or down, remove it, use the suggested spelling, add a road or a point on the map. With a start
    and an end chosen, "Draw the route" finds the line along those roads, in that order, and the way back if asked.
    The same step takes a way riders suggested (from Rider reviews, "Use this way"): its recorded positions become
-   map points about every 400 m, so the line is drawn along the real roads the riders took. */
-import { $, delegate, reducedMotion } from '../shared/dom.js';
+   map points about every 400 m, so the line is drawn along the real roads the riders took.
+   Which step is on screen is scan.js's job: this file says when a riders' way comes in or is put away. */
+import { $, delegate } from '../shared/dom.js';
 import { html, icon, nothing, setHTML } from '../shared/html.js';
 import { say } from '../shared/announce.js';
 import { MAP_POINT_NAMES, pointsAlong } from '../permit.js';
@@ -49,6 +50,8 @@ import { startTapMode } from './tapmode.js';
  * @property {() => void} onCleared the drawn route no longer matches the list: it has to be drawn again
  * @property {(points: number[][]) => void} fit show these points on the map
  * @property {(which: 'from' | 'to', name: string) => void} onEndNamed an end chosen on the map now has a place name
+ * @property {() => void} onRiderWay a riders' way was taken in: show the route step for it
+ * @property {() => void} onRiderWayClosed "Stop using this way": the riders' way is put away
  */
 
 /** @type {Draft} */
@@ -93,7 +96,7 @@ export function startEditor(handlers) {
     use: data => useGuess(Number(data.index)),
     fix: data => startFixing(Number(data.index)),
   });
-  delegate($('s-route'), 'click', {
+  delegate($('step-route'), 'click', {
     tap: (data, button) => {
       const target = /** @type {TapTarget} */ (data.tap);
       startTapMode(target, button, point => pickedOnMap(target, point));
@@ -108,22 +111,6 @@ export function startEditor(handlers) {
   });
   $('drawBtn').addEventListener('click', drawRoute);
   $('wayClose').addEventListener('click', closeRiderWay);
-}
-
-/**
- * Show step 3 (it starts hidden), and take keyboard and screen-reader users there when it was hidden.
- * @param {{ always?: boolean }} [options] always: go there even when it was showing (the owner pressed a button in
- *   another card, so they are somewhere else on the page)
- */
-function revealStep({ always = false } = {}) {
-  const section = $('s-route');
-  const wasHidden = section.hidden;
-  section.hidden = false;
-  return () => {
-    if (!wasHidden && !always) return;
-    $('h-route').focus({ preventScroll: true });
-    section.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
-  };
 }
 
 /**
@@ -152,9 +139,28 @@ export async function openPermit(parsed, roads) {
   which.value = '0';
   showMode('permit');
   $('whichField').hidden = parsed.routes.length < 2;
-  const arrive = revealStep();
   await useRoute(0);
-  arrive();
+}
+
+/** Start again with nothing (a new permit): no roads, no ends, nothing drawn. */
+export function resetDraft() {
+  permit = null;
+  routeVersion += 1;
+  endVersion.from += 1;
+  endVersion.to += 1;
+  draft.source = null;
+  draft.from = null;
+  draft.to = null;
+  draft.items = [];
+  field('from').value = '';
+  field('to').value = '';
+  field('addRoad').value = '';
+  stopFixing();
+  roadSuggestions.clear();
+  clearMessage($('infoMsg'));
+  showMode('permit');
+  $('whichField').hidden = true;
+  listChanged();
 }
 
 /**
@@ -183,11 +189,11 @@ export async function openRiderWay(way, roads) {
     'draw the route and check on the map that it follows the roads they took.';
   showMode('riders');
   clearMessage($('infoMsg'));
-  const arrive = revealStep({ always: true });
+  events.onRiderWay();
   const from = setEnd('from', { name: MAP_POINT_NAMES.from, p: along.from });
   const to = setEnd('to', { name: MAP_POINT_NAMES.to, p: along.to });
   renderItems();
-  arrive();
+  $('h-route').focus({ preventScroll: true });
   await drawRoute();
   nameMapPoint('from', from);
   nameMapPoint('to', to);
@@ -195,18 +201,13 @@ export async function openRiderWay(way, roads) {
 
 /** "Stop using this way": put the riders' way away, and go back to where the owner came from. */
 function closeRiderWay() {
-  draft.source = null;
-  draft.from = null;
-  draft.to = null;
-  draft.items = [];
-  field('from').value = '';
-  field('to').value = '';
-  listChanged();
-  $('s-route').hidden = true;
-  showMode('permit');
-  $('h-reviews').focus();
+  resetDraft();
+  events.onRiderWayClosed();
   say('The riders’ way is put away.');
 }
+
+/** Is a riders' way in the route step? */
+export const isRiderWay = () => draft.source?.kind === 'riders';
 
 /** @param {PermitRoute} route */
 const routeTitle = route => (route.from ? `${route.label}: ${route.from} to ${route.to}` : route.label);
@@ -243,10 +244,25 @@ async function useRoute(index) {
     field(end).value = found[end].name;
     filled = true;
   }
+  // a place the permit names that is not on the map: say which box it is in
+  const notFound = /** @type {const} */ (['from', 'to']).filter(end => route[end] && !found[end]);
+  if (notFound.length) {
+    const named = notFound.map(end => `“${route[end]}” (${END_BOX[end]})`).join(' and ');
+    const notes = routeNotes(route, draft.items);
+    showMessage(
+      $('infoMsg'),
+      `${named} ${notFound.length > 1 ? 'are' : 'is'} not on the map: choose ${notFound.length > 1 ? 'them' : 'it'} ` +
+        `from the list as you type, or with the map button.${notes ? ` ${notes}` : ''}`,
+      'bad',
+    );
+  }
   if (!filled) return;
   changed();
   fitToDraft();
 }
+
+/** The boxes for the two ends, as the owner sees them. */
+const END_BOX = { from: 'Starts at', to: 'Ends at' };
 
 /**
  * Things the owner should know about the roads found, in one or two sentences.
@@ -349,6 +365,34 @@ async function nameMapPoint(which, end) {
 /** Roads the route can follow, and map points. Roads the map does not know are left out. */
 export const usableItems = () => draft.items.filter(isOnMap);
 
+/** A listed road the drawn line runs along for less than this (metres) is not used: the list shows it as 0.0 km. A
+    road the line only crosses is like that. */
+const NOT_DRIVEN = 50;
+
+/**
+ * The listed roads a drawn line does not use (it only crosses them, or passes their end), by name.
+ * @param {RouteItem[]} items the roads and points the line was drawn through, in the order it was drawn through them
+ * @param {RouteResult | null | undefined} route
+ * @returns {string[]}
+ */
+function notDriven(items, route) {
+  if (!route?.ok || !route.perItem) return [];
+  return items.filter((item, i) => item.kind === 'road' && (route.perItem[i] ?? 0) < NOT_DRIVEN).map(i => i.label);
+}
+
+/**
+ * The roads on the list that the drawn route does not use, and those the way back does not use (each road once:
+ * one the route does not use is not named again for the way back). Nothing until a route is drawn.
+ * @param {Pick<Draft, 'items' | 'route' | 'back'>} drawn
+ * @returns {{ route: string[], back: string[] }}
+ */
+export function roadsNotDriven(drawn) {
+  const usable = drawn.items.filter(isOnMap);
+  const route = notDriven(usable, drawn.route);
+  const back = notDriven([...usable].reverse(), drawn.back).filter(name => !route.includes(name));
+  return { route, back };
+}
+
 function renderItems() {
   const usable = usableItems();
   const total = draft.items.length;
@@ -356,7 +400,7 @@ function renderItems() {
     $('items'),
     html`${draft.items.map((item, i) => {
       const at = usable.indexOf(item);
-      const metres = draft.route && at >= 0 ? draft.route.perItem[at] : null;
+      const metres = draft.route?.perItem && at >= 0 ? draft.route.perItem[at] : null;
       return itemRow(item, i, total, metres);
     })}`,
   );
@@ -373,7 +417,8 @@ function renderItems() {
 function itemRow(item, index, total, metres) {
   const missing = !isOnMap(item);
   const guess = item.kind === 'road' && missing ? item.guess : null;
-  return html`<li class="item ${missing ? 'missing' : ''}">
+  const unused = item.kind === 'road' && metres != null && metres < NOT_DRIVEN;
+  return html`<li class="item ${missing ? 'missing' : ''} ${unused ? 'unused' : ''}">
     ${icon(item.kind === 'point' ? 'pin' : 'road', 'item-icon')}
     <span class="item-name">${item.label}<small>${itemNote(item, missing, metres)}</small></span>
     <span class="item-actions">
@@ -423,7 +468,10 @@ function itemNote(item, missing, metres) {
       ? `Not on the map. Did you mean ${item.guess.label}?`
       : 'Not on the map. Correct the name or remove it.';
   }
-  return metres == null ? 'On the map' : `${formatKm(metres)} on this road`;
+  if (metres == null) return 'On the map';
+  return metres < NOT_DRIVEN
+    ? 'The drawn route does not use it: check the order, or remove it'
+    : `${formatKm(metres)} on this road`;
 }
 
 /**
@@ -569,11 +617,14 @@ async function drawRoute() {
   const message = $('drawMsg');
   if (isBusy(button)) return;
   if (!draft.from || !draft.to) {
-    showMessage(
-      message,
-      'Choose where the route starts and ends: type a rank or place, or use the map button next to each box.',
-      'bad',
-    );
+    // name the box still to fill (the other one may be done)
+    const text =
+      !draft.from && !draft.to
+        ? 'Choose where the route starts and ends: type a rank or place, or use the map button next to each box.'
+        : `Choose where the route ${draft.from ? 'ends' : 'starts'} in “${END_BOX[draft.from ? 'to' : 'from']}”: ` +
+          'type a rank or place and pick it from the list, or use the map button next to the box.';
+    showMessage(message, text, 'bad');
+    field(draft.from ? 'to' : 'from').focus();
     return;
   }
   setBusy(button, true);
@@ -599,9 +650,17 @@ function findRoute() {
   const wantBack = field('back').checked;
   draft.route = route;
   draft.back = wantBack ? roadMap.route(draft.to.p, draft.from.p, [...usable].reverse()) : null;
-  showMessage(message, drawSummary(route, draft.back, usable, draft.items.length - usable.length), 'good');
-  const warnings = route.warnings.concat(draft.back?.ok ? draft.back.warnings.map(w => `Way back: ${w}`) : []);
-  setHTML($('warn'), html`${warnings.map(warning => html`<li>${warning}</li>`)}`);
+  const unused = roadsNotDriven(draft);
+  showMessage(
+    message,
+    drawSummary(route, draft.back, usable, draft.items.length - usable.length, unused.route.length),
+    unused.route.length || unused.back.length ? 'info' : 'good',
+  );
+  setHTML(
+    $('warn'),
+    html`${notDrivenNote(unused)} ${offListNote(route, '')}
+    ${draft.back?.ok ? offListNote(draft.back, 'Way back: ') : nothing}`,
+  );
   renderItems();
   events.onChange();
   fitToDraft();
@@ -609,20 +668,77 @@ function findRoute() {
 }
 
 /**
+ * The listed roads the drawn line does not use, named, in one line each for the route and the way back. Nothing when
+ * it uses them all.
+ * @param {{ route: string[], back: string[] }} unused
+ */
+function notDrivenNote(unused) {
+  const line = (/** @type {string} */ lead, /** @type {string[]} */ names) =>
+    names.length
+      ? html`<li>
+          ${lead} does not use ${andList(names)}. Check the order of the roads, or remove
+          ${names.length > 1 ? 'them' : 'it'}.
+        </li>`
+      : nothing;
+  return html`${line('The drawn route', unused.route)} ${line('The way back', unused.back)}`;
+}
+
+/** "A", "A and B", "A, B and C" */
+export const andList = (/** @type {string[]} */ names) =>
+  names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join('');
+
+/** A stretch on roads the permit does not list is pointed out one by one only when it is this long (metres): shorter
+    ones are the link roads any route needs to join the listed roads. */
+const GAP_WARN = 300;
+
+/**
+ * Roads the permit does not list, in one line ("1.5 km on short link roads the permit does not list, shown in gold on
+ * the map"), with the long stretches folded under it. Nothing when every stretch is short.
+ * @param {RouteResult} route
+ * @param {string} lead "Way back: " for the way back
+ */
+function offListNote(route, lead) {
+  const long = (route.gaps ?? []).filter(gap => gap.m >= GAP_WARN);
+  if (!long.length) return nothing;
+  const total = formatKm(route.offList ?? long.reduce((sum, gap) => sum + gap.m, 0));
+  return html`<li>
+    <span>${lead}${total} on roads the permit does not list, shown in gold on the map.</span>
+    <details class="gaps">
+      <summary>Where (${long.length})</summary>
+      <ul>
+        ${long.map(
+          gap =>
+            html`<li>
+              Between ${gap.after} and ${gap.before}: ${formatKm(gap.m)}${
+                gap.roads.length ? html` (${gap.roads.slice(0, 3).join(', ')})` : nothing
+              }
+            </li>`,
+        )}
+      </ul>
+      <p>If the permit names other roads there, add them or check the order.</p>
+    </details>
+  </li>`;
+}
+
+/**
  * What was drawn, in one sentence: "10.4 km, along 3 roads from the permit. Way back: 10.9 km." (or, for a riders'
- * way, "10.4 km, through the 14 points where riders rode.")
+ * way, "10.4 km, through the 14 points where riders rode."). Roads it does not use are not counted ("along 2 of the
+ * 3 roads"): the list and the note under it name them.
  * @param {RouteResult} route
  * @param {RouteResult | null} back
  * @param {RouteItem[]} usable
  * @param {number} leftOut roads not on the map
+ * @param {number} unused roads on the map that the line does not use
  */
-function drawSummary(route, back, usable, leftOut) {
+function drawSummary(route, back, usable, leftOut, unused) {
   if (draft.source?.kind === 'riders') {
     const points = usable.filter(item => item.kind === 'point').length;
     return `${formatKm(route.length_m)}, through the ${points} points where riders rode.`;
   }
   const roads = usable.filter(item => item.kind === 'road').length;
-  let text = `${formatKm(route.length_m)}, along ${roads} road${roads === 1 ? '' : 's'} from the permit`;
+  let text = unused
+    ? `${formatKm(route.length_m)}, along ${roads - unused} of the ${roads} roads from the permit`
+    : `${formatKm(route.length_m)}, along ${roads} road${roads === 1 ? '' : 's'} from the permit`;
   if (leftOut) text += ` (${leftOut} not on the map, left out)`;
   if (!back) return `${text}.`;
   if (back.ok) return `${text}. Way back: ${formatKm(back.length_m)}.`;

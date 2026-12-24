@@ -100,6 +100,19 @@ test('stylesheets: @import is followed', () => {
   ]);
 });
 
+test('stylesheets: the font files of @font-face rules are packed too, other url()s are not', () => {
+  const css = `@font-face { font-family: 'T'; src: url('type/text-v1.woff2') format('woff2'); }
+    .logo { background: url(icons/logo.png); }
+    @font-face{src:url("type/display-v1.woff2")}`;
+  assert.deepEqual(cssImportsOf(css), ['type/text-v1.woff2', 'type/display-v1.woff2']);
+});
+
+test('the app fonts are in the offline list', () => {
+  const { files } = scanShell();
+  assert.ok(files.includes('type/atkinson-next-v1.woff2'));
+  assert.ok(files.includes('type/archivo-wide-v1.woff2'));
+});
+
 test('addresses become paths inside web/', () => {
   assert.equal(resolvePath('../shared/html.js', 'js/app/main.js'), 'js/shared/html.js');
   assert.equal(resolvePath('./geo.js?v=2#x', 'js/planner.js'), 'js/geo.js');

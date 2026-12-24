@@ -2,7 +2,7 @@
    walks (white dashes over a lit street band), ranks and stops, the start/destination chips and your blue dot.
    On the Check routes screen: the line being checked (green) and the ways riders suggested (white dashes), numbered.
    It draws from the state; it never changes the trip itself (taps are passed on through the callbacks). */
-import { circle, dist, KX, KY } from '../geo.js';
+import { circle, dist, KX } from '../geo.js';
 import { closest } from '../search.js';
 import { collection, createMap, EMPTY, lineFeature, pointFeature } from '../shared/mapkit.js';
 import { html, icon, setHTML } from '../shared/html.js';
@@ -27,9 +27,27 @@ const callbacks = {
   /** @type {() => void} */ pickMoved: () => {},
   /** @type {() => void} */ userPanned: () => {},
   /** @type {() => void} */ loaded: () => {},
-  /** @type {() => { width: number, height: number }} the part of the map not covered by panels, in pixels */
-  visibleArea: () => ({ width: innerWidth, height: innerHeight / 2 }),
+  /** @type {() => VisibleArea} the part of the map not covered by panels, in pixels */
+  visibleArea: () => ({
+    aim: null,
+    roomLeft: 0,
+    roomRight: innerWidth,
+    roomTop: 0,
+    roomBottom: innerHeight / 2,
+    avoid: [],
+  }),
 };
+
+/**
+ * @typedef {object} VisibleArea where the map's labels may go, in pixels (camera.js visibleArea)
+ * @property {{ center: LngLat, zoom: number } | null} aim where the camera is going while it moves to show a trip
+ * @property {number} roomLeft name tags and bubbles stay between roomLeft and roomRight (beside the panel)
+ * @property {number} roomRight
+ * @property {number} roomTop and between roomTop and roomBottom (under the header, above the panel)
+ * @property {number} roomBottom
+ * @property {Array<{ left: number, top: number, right: number, bottom: number }>} avoid controls over the map (round
+ *   buttons, the map credit) that name tags and bubbles keep clear of
+ */
 
 export const getMap = () => map;
 export const isMapReady = () => ready;
@@ -59,6 +77,9 @@ export function initMap(handlers) {
   map.on('dragstart', () => callbacks.userPanned());
   map.on('moveend', () => {
     if (S.view === 'pick') callbacks.pickMoved();
+    // the route preview's labels were placed for where the camera was going: place them again where it is (the same,
+    // unless it was stopped on the way or moved by hand), so they stay in the part of the map you can see
+    if (S.view === 'preview') drawOverlays();
   });
   map.on('contextmenu', e => callbacks.longPress([e.lngLat.lng, e.lngLat.lat]));
   watchLongPress(map);
@@ -365,6 +386,11 @@ const markers = new Map();
  * @property {string} key changes when the marker must be re-made
  * @property {LngLat} p
  * @property {'center' | 'bottom' | 'left' | 'right'} [anchor]
+ * @property {number} [shift] pixels a bubble, or a name tag's words (not its tail), move sideways off the point
+ * @property {number} [lift] pixels the marker moves down (a bubble or name tag below its point; negative: above)
+ * @property {'' | 'up' | 'down'} [side] where a bubble or name tag stands: on its point (''), above it with its tail
+ *   pointing down ('up'), or below it with its tail pointing up ('down')
+ * @property {number} [reach] pixels a bubble stands farther off its point than its tail, joined to it by a line
  * @property {() => HTMLElement} make
  */
 
@@ -379,14 +405,62 @@ function syncMarkers(specs) {
     }
   }
   for (const s of specs) {
-    if (markers.has(s.key)) continue;
-    const el = s.make();
-    // the map's markers repeat what the panel says in words: hide them from screen readers and the Tab key
-    el.setAttribute('aria-hidden', 'true');
-    el.setAttribute('role', 'presentation');
-    el.setAttribute('aria-label', '');
-    markers.set(s.key, new maplibregl.Marker({ element: el, anchor: s.anchor || 'center' }).setLngLat(s.p).addTo(map));
+    let mk = markers.get(s.key);
+    if (!mk) {
+      const el = s.make();
+      // the map's markers repeat what the panel says in words: hide them from screen readers and the Tab key
+      el.setAttribute('aria-hidden', 'true');
+      el.setAttribute('role', 'presentation');
+      el.setAttribute('aria-label', '');
+      mk = new maplibregl.Marker({ element: el, anchor: s.anchor || 'center' }).setLngLat(s.p).addTo(map);
+      markers.set(s.key, mk);
+    }
+    const at = mk.getLngLat();
+    if (at.lng !== s.p[0] || at.lat !== s.p[1]) mk.setLngLat(s.p);
+    // a name tag's words move (its tail stays on the point); a bubble moves as a whole, its tail turned back to the point
+    const el = mk.getElement();
+    const words = /** @type {HTMLElement | null} */ (el.querySelector('.chip'));
+    const shift = s.shift || 0;
+    if (words) words.style.setProperty('--shift', `${shift}px`);
+    else {
+      el.style.setProperty('--tail', `${-shift}px`);
+      el.style.setProperty('--reach', `${s.reach || 0}px`);
+    }
+    if (s.side) el.dataset.side = s.side;
+    else delete el.dataset.side;
+    const offset = mk.getOffset();
+    const want = { x: words ? 0 : shift, y: s.lift || 0 };
+    if (offset.x !== want.x || offset.y !== want.y) mk.setOffset([want.x, want.y]);
   }
+}
+
+/**
+ * How big a marker is on screen: its element on the map, or the one it will get (made now and kept for it). A name
+ * tag is measured without its tail.
+ * @param {MarkerSpec} spec
+ */
+function sizeOf(spec) {
+  const mk = markers.get(spec.key);
+  let el = mk && mk.getElement();
+  if (!el) {
+    const made = spec.make();
+    spec.make = () => made;
+    el = made;
+  }
+  const loose = !el.isConnected && map;
+  if (loose) {
+    el.style.position = 'absolute';
+    el.style.visibility = 'hidden';
+    map.getContainer().append(el);
+  }
+  const box = /** @type {HTMLElement} */ (el.querySelector('.chip') || el);
+  const size = { width: box.offsetWidth, height: box.offsetHeight };
+  if (loose) {
+    el.remove();
+    el.style.position = '';
+    el.style.visibility = '';
+  }
+  return size;
 }
 
 /** @param {'start' | 'dest'} kind @param {string} iconId @param {string} text */
@@ -492,13 +566,18 @@ export function drawOverlays() {
   const O = origin();
   /** @type {MarkerSpec[]} */
   const specs = [];
-  if (O && O.kind !== 'gps')
-    specs.push({
+  /** the start and destination name tags (null: none on this screen) */
+  let startTag = /** @type {MarkerSpec | null} */ (null);
+  let destTag = /** @type {MarkerSpec | null} */ (null);
+  if (O && O.kind !== 'gps') {
+    startTag = {
       key: 'start:' + O.name + keyOf(O.p),
       p: O.p,
       anchor: 'bottom',
       make: () => chip('start', 'pin', shortName(O.name)),
-    });
+    };
+    specs.push(startTag);
+  }
   map && map.setPaintProperty('net-line', 'line-opacity', ['home', 'pick', 'search'].includes(S.view) ? 0.5 : 0.14);
 
   if (S.view === 'home' || S.view === 'search' || S.view === 'pick') {
@@ -525,31 +604,44 @@ export function drawOverlays() {
   setData('route', route);
   setData('walk', walk);
 
-  if (S.to)
-    specs.push({
-      key: 'dest:' + S.to.name + keyOf(S.to.p),
-      p: S.to.p,
+  if (S.to) {
+    const to = S.to;
+    destTag = {
+      key: 'dest:' + to.name + keyOf(to.p),
+      p: to.p,
       anchor: 'bottom',
-      make: () => chip('dest', 'flag', shortName(S.to.name)),
-    });
+      make: () => chip('dest', 'flag', shortName(to.name)),
+    };
+    specs.push(destTag);
+  }
   if (sel) {
     const r = rides(sel);
     if (r[0]) specs.push({ key: 'on:' + keyOf(r[0].from), p: r[0].from, make: () => dot('on') });
     r.slice(1).forEach(l => specs.push({ key: 'chg:' + keyOf(l.from), p: l.from, make: () => dot('chg') }));
   }
-  if (S.view === 'preview' && S.opts.length > 1) {
+  // The route preview shows the whole trip (camera.js fitTrip): its name tags and bubbles stay in the part of the
+  // map you can see, beside the panel and not under it, clear of the round buttons and the map credit, and clear of
+  // the dots that mark you, where to stand and where to change.
+  const frame = S.view === 'preview' && S.opts.length && map ? framing(map, callbacks.visibleArea()) : null;
+  /** @type {PlacedTag[]} */
+  const placed = [];
+  /** points along the routes on screen, which labels should not hide */
+  let samples = null;
+  if (frame) {
+    if (S.here) placed.push(markAt(frame, S.here.p, 30));
+    for (const s of specs) if (s.key.startsWith('on:') || s.key.startsWith('chg:')) placed.push(markAt(frame, s.p, 30));
+    samples = routeSamples(S.opts, frame);
+    for (const tag of [destTag, startTag]) if (tag) placed.push(...placeTag(tag, sizeOf(tag), frame, placed, samples));
+  }
+  if (frame && samples && S.opts.length > 1) {
     const labels = bubbleLabels(S.opts, rankName);
-    // the start and destination name tags are in the way too
-    const tags = [S.to && S.to.p, O && O.p].filter(Boolean);
-    const points = placeBubbles(S.opts, S.sel, callbacks.visibleArea(), /** @type {LngLat[]} */ (tags));
-    S.opts.forEach((o, i) => {
-      const { p, anchor } = points[i];
+    /** @type {MarkerSpec[]} */
+    const bubbles = S.opts.map((o, i) => {
       const { main, detail } = labels[i];
       const selected = i === S.sel;
-      specs.push({
-        key: `bubble:${i}:${selected}:${main}:${detail}:${anchor}:${keyOf(p)}`,
-        p,
-        anchor,
+      return {
+        key: `bubble:${i}:${selected}:${main}:${detail}`, // the same bubble moves when it is placed elsewhere
+        p: o.legs[0].from, // placed below, once its size is known
         make: () => {
           const el = document.createElement('div');
           el.className = 'bubble' + (selected ? ' sel' : '');
@@ -564,87 +656,271 @@ export function drawOverlays() {
           });
           return el;
         },
-      });
+      };
+    });
+    const places = placeBubbles(S.opts, S.sel, frame, placed, bubbles.map(sizeOf), samples);
+    bubbles.forEach((b, i) => {
+      const at = places[i];
+      if (!at) return; // no room for it on this screen without covering something
+      Object.assign(b, at);
+      specs.push(b);
     });
   }
   syncMarkers(specs);
 }
 
-/** A bubble's size on screen (pixels), with a little room around it. */
-const BUBBLE = { width: 170, height: 46 };
+/** The tail of a name tag or a bubble: how far its words stand off its point (pixels). */
+const TAIL = 7;
+/** The least room kept between two bubbles, or a bubble and a name tag or a dot (pixels). */
+const BUBBLE_GAP = { x: 10, y: 8 };
+/** Only boxes that really overlap. */
+const NO_GAP = { x: 0, y: 0 };
+
+/** @typedef {{ x: number, y: number, width: number, height: number }} PlacedTag a box on screen, by its middle */
+/** @typedef {ReturnType<typeof framing>} Frame */
+/** @typedef {{ p: LngLat, shift: number, lift: number, side: '' | 'up' | 'down', reach: number }} BubblePlace */
+/** How much farther than its tail a bubble may stand off its route, on a line, to keep clear of the routes (pixels). */
+const REACHES = [0, 14, 28, 48];
+/** How many route points (6 px apart) the bubble of a way not chosen may hide; with more it is left off. */
+const HIDE_AT_MOST = 6;
+/** Where a bubble may stand: above or below its point (as far off as REACHES), or on it. */
+const SIDES = /** @type {Array<['' | 'up' | 'down', number]>} */ ([
+  ...REACHES.flatMap(r => [
+    ['up', r],
+    ['down', r],
+  ]),
+  ['', 0],
+]);
+
+/** A dot on the map (you, where to stand, where to change) as a box this many pixels across. */
+const markAt = (/** @type {Frame} */ frame, /** @type {LngLat} */ p, /** @type {number} */ size) => {
+  const [x, y] = frame.at(p);
+  return { x, y, width: size, height: size };
+};
+
+/** How much two boxes overlap, as a share of the first one's area (0: not at all), with a gap kept around b. */
+function overlap(/** @type {PlacedTag} */ a, /** @type {PlacedTag} */ b, gap = BUBBLE_GAP) {
+  const w =
+    Math.min(a.x + a.width / 2, b.x + b.width / 2 + gap.x) - Math.max(a.x - a.width / 2, b.x - b.width / 2 - gap.x);
+  const h =
+    Math.min(a.y + a.height / 2, b.y + b.height / 2 + gap.y) - Math.max(a.y - a.height / 2, b.y - b.height / 2 - gap.y);
+  return w > 0 && h > 0 ? (w * h) / Math.max(1, a.width * a.height) : 0;
+}
+
+/** Sideways places to try for a box over its point: where the room puts it, centred, and toward either end. */
+function shiftsToTry(/** @type {number} */ fit, /** @type {number} */ width) {
+  const most = Math.max(0, width / 2 - 14); // it still stands over its point (its tail stays under it)
+  return [...new Set([fit, 0, -most, most, -most / 2, most / 2].map(Math.round))];
+}
 
 /**
- * Where each option's bubble sits: on its own taxi ride, away from the other routes, and not on top of another
- * bubble once the map shows the whole trip. Works in metres, scaled the way the map will show the trip.
+ * How the map shows the trip, in pixels: where the camera is going while it moves to show it (camera.js fitTo, so the
+ * labels are in place when it arrives), else where it is. at() says where a point is on screen; shift() how far a box
+ * standing over a screen point moves sideways to stay in the room for labels and clear of the controls beside it
+ * (never so far that it leaves its point); clash() how much of a box is outside that room or over a control.
+ * @param {import('maplibre-gl').Map} m
+ * @param {VisibleArea} area
+ */
+function framing(m, area) {
+  /** @type {(p: LngLat) => [number, number]} */
+  let at = p => {
+    const q = m.project(p);
+    return [q.x, q.y];
+  };
+  let zoom = m.getZoom();
+  if (area.aim && m.isMoving()) {
+    // the map's own projection (Web Mercator): the whole world is 512 * 2^zoom pixels across
+    const world = 512 * 2 ** area.aim.zoom;
+    const merc = (/** @type {LngLat} */ p) => [
+      ((p[0] + 180) / 360) * world,
+      (0.5 - Math.log(Math.tan(Math.PI / 4 + (p[1] * Math.PI) / 360)) / (2 * Math.PI)) * world,
+    ];
+    const [cx, cy] = merc(area.aim.center);
+    const box = m.getContainer();
+    at = p => {
+      const [x, y] = merc(p);
+      return [box.clientWidth / 2 + x - cx, box.clientHeight / 2 + y - cy];
+    };
+    zoom = area.aim.zoom;
+  }
+  /** @param {PlacedTag} b */
+  const outside = b =>
+    Math.max(0, area.roomLeft - (b.x - b.width / 2)) +
+    Math.max(0, b.x + b.width / 2 - area.roomRight) +
+    Math.max(0, area.roomTop - (b.y - b.height / 2)) +
+    Math.max(0, b.y + b.height / 2 - area.roomBottom);
+  return {
+    /** pixels per metre around Durban */
+    scale: (512 * 2 ** zoom) / (360 * KX),
+    at,
+    /**
+     * @param {number} x the point it stands over
+     * @param {number} y the middle of the box, up or down
+     * @param {number} width
+     * @param {number} height
+     */
+    shift(x, y, width, height) {
+      let lo = area.roomLeft + width / 2;
+      let hi = area.roomRight - width / 2;
+      for (const c of area.avoid) {
+        if (c.bottom <= y - height / 2 || c.top >= y + height / 2) continue; // not beside it
+        if ((c.left + c.right) / 2 >= x) hi = Math.min(hi, c.left - width / 2);
+        else lo = Math.max(lo, c.right + width / 2);
+      }
+      const middle = lo > hi ? (lo + hi) / 2 : Math.min(Math.max(x, lo), hi);
+      const most = Math.max(0, width / 2 - 14);
+      return Math.round(Math.max(-most, Math.min(most, middle - x)));
+    },
+    /** @param {PlacedTag} b @returns {number} 0: all of it is in the room for labels and clear of the controls */
+    clash(b) {
+      let share = outside(b) / Math.max(1, Math.min(b.width, b.height));
+      for (const c of area.avoid) {
+        const box = {
+          x: (c.left + c.right) / 2,
+          y: (c.top + c.bottom) / 2,
+          width: c.right - c.left,
+          height: c.bottom - c.top,
+        };
+        share += overlap(b, box, NO_GAP);
+      }
+      return share;
+    },
+  };
+}
+
+/**
+ * Where a name tag (start or destination) stands: above its point on its tail, its words moved sideways to stay on
+ * the screen and clear of the buttons (toward the end where there is room: near the right edge they stand to the left
+ * of the tail); below its point (the tail pointing up) when there is no room above.
+ * Sets the tag's shift, lift and side, and returns the boxes it takes up on screen: its words, and its point.
+ * @param {MarkerSpec} tag
+ * @param {{ width: number, height: number }} size its words
+ * @param {Frame} frame
+ * @param {PlacedTag[]} placed what is on the map already
+ * @param {Array<[number, number]>} samples points along the routes on screen (routeSamples)
+ * @returns {PlacedTag[]}
+ */
+function placeTag(tag, size, frame, placed, samples) {
+  const [x, y] = frame.at(tag.p);
+  /** @type {{ cost: number, box: PlacedTag, shift: number, below: boolean } | null} */
+  let best = null;
+  for (const below of [false, true]) {
+    const middle = below ? y + TAIL + size.height / 2 : y - TAIL - size.height / 2;
+    for (const shift of shiftsToTry(frame.shift(x, middle, size.width, size.height), size.width)) {
+      const box = { x: x + shift, y: middle, ...size };
+      // on the screen and clear of the buttons first; then clear of the dots, and of the routes where it can be;
+      // above its point, near the middle
+      let cost = 10 * frame.clash(box) + 0.02 * covered(box, samples) + (below ? 0.05 : 0) + Math.abs(shift) / 10000;
+      for (const q of placed) cost += overlap(box, q, { x: 4, y: 4 });
+      if (!best || cost < best.cost) best = { cost, box, shift, below };
+    }
+  }
+  const chosen = /** @type {NonNullable<typeof best>} */ (best);
+  tag.shift = chosen.shift;
+  tag.side = chosen.below ? 'down' : '';
+  // the marker stands on its point by its foot: below the point, its top (the tail) is on the point
+  tag.lift = chosen.below ? size.height + TAIL : 0;
+  return [chosen.box, { x, y: chosen.below ? y + TAIL / 2 : y - TAIL / 2, width: 12, height: TAIL }];
+}
+
+/** How many of these points a box covers. */
+function covered(/** @type {PlacedTag} */ b, /** @type {Array<[number, number]>} */ points) {
+  let n = 0;
+  for (const [x, y] of points) if (Math.abs(x - b.x) < b.width / 2 && Math.abs(y - b.y) < b.height / 2) n++;
+  return n;
+}
+
+/**
+ * Points along the routes on screen, a few pixels apart: what a bubble should not hide.
+ * @param {import('../planner.js').Option[]} opts
+ * @param {Frame} frame
+ */
+function routeSamples(opts, frame) {
+  /** @type {Array<[number, number]>} */
+  const out = [];
+  for (const o of opts)
+    for (const leg of o.legs) {
+      const g = (leg.geom || [leg.from, leg.to]).map(frame.at);
+      for (let i = 1; i < g.length; i++) {
+        const [x0, y0] = g[i - 1];
+        const [x1, y1] = g[i];
+        const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 6);
+        for (let k = 0; k < n; k++) out.push([x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n]);
+      }
+    }
+  return out;
+}
+
+/**
+ * Where each option's bubble sits: pointing at its own taxi ride (beside it on a tail, or on it), away from the other
+ * routes, not on top of another bubble, a name tag or a dot, not hiding the routes, and in the part of the map you
+ * can see, clear of the buttons and the map credit. Works in pixels, the way the map shows the trip. A bubble that
+ * would cover a button, the map credit, a name tag, a dot or another bubble wherever it went is left off (null): its
+ * route is still on the map, and in the panel's list of ways to go.
  * @param {import('../planner.js').Option[]} opts
  * @param {number} selected
- * @param {{ width: number, height: number }} area the part of the map you can see, in pixels
- * @param {LngLat[]} tags points with a name tag standing above them (start, destination)
- * @returns {Array<{ p: LngLat, anchor: 'center' | 'left' | 'right' }>}
+ * @param {Frame} frame
+ * @param {PlacedTag[]} placed what is on the map already: name tags and dots, where they will be on screen
+ * @param {Array<{ width: number, height: number }>} sizes each option's bubble
+ * @param {Array<[number, number]>} samples points along the routes on screen (routeSamples)
+ * @returns {Array<BubblePlace | null>} shift: pixels the bubble moves sideways off its point; lift: pixels down
+ *   (negative: up)
  */
-function placeBubbles(opts, selected, area, tags) {
+function placeBubbles(opts, selected, frame, placed, sizes, samples) {
   /** @param {import('../planner.js').Option} o */
   const path = o => {
     const r = rides(o).flatMap(l => l.geom);
     return r.length ? r : o.legs.flatMap(l => l.geom || [l.from, l.to]);
   };
   const paths = opts.map(path);
-  // metres to pixels, as the map will be framed (all routes fit the visible area)
-  const all = paths.flat();
-  const xs = all.map(p => p[0] * KX);
-  const ys = all.map(p => p[1] * KY);
-  const minX = Math.min(...xs);
-  const spanX = Math.max(1, Math.max(...xs) - minX);
-  const spanY = Math.max(1, Math.max(...ys) - Math.min(...ys));
-  const scale = Math.min(area.width / spanX, area.height / spanY); // pixels per metre
-  /** @type {LngLat[]} the middles of what is already on the map: name tags first (they stand ~20 px above) */
-  const placed = [];
-  /** @type {Array<{ p: LngLat, anchor: 'center' | 'left' | 'right' }>} */
-  const out = new Array(opts.length);
-  // near the left or right edge, a bubble grows inward instead of past the edge
-  const halfWidth = BUBBLE.width / 2 / (spanX * scale); // half a bubble, as a share of the trip's width
-  /** @param {LngLat} p */
-  const anchorAt = p => {
-    const u = (p[0] * KX - minX) / spanX;
-    return u < halfWidth ? 'left' : u > 1 - halfWidth ? 'right' : 'center';
-  };
-  /** the bubble's middle on screen, in metres (moved inward when it grows to one side) */
-  const middleOf = (/** @type {LngLat} */ p) => {
-    const a = anchorAt(p);
-    const shift = a === 'left' ? BUBBLE.width / 2 / scale / KX : a === 'right' ? -BUBBLE.width / 2 / scale / KX : 0;
-    return /** @type {LngLat} */ ([p[0] + shift, p[1]]);
-  };
-  for (const t of tags) placed.push([t[0], t[1] + 20 / scale / KY]);
+  /** @type {Array<BubblePlace | null>} */
+  const out = new Array(opts.length).fill(null);
   const order = [selected, ...opts.map((_, i) => i).filter(i => i !== selected)];
   for (const i of order) {
     const g = paths[i];
     const others = paths.filter((_, j) => j !== i).flat();
-    let best = g[Math.floor(g.length * 0.45)] || g[0];
-    let bestScore = -Infinity;
+    const { width, height } = sizes[i];
+    /** @type {{ at: BubblePlace, box: PlacedTag, cost: number } | null} */
+    let best = null;
     const step = Math.max(1, Math.floor(g.length / 40));
     for (let k = Math.floor(g.length * 0.1); k < Math.ceil(g.length * 0.9); k += step) {
       const p = g[k];
+      const [x, y] = frame.at(p);
       // how clearly the bubble points at this route: distance to the other routes, in pixels
       let road = Infinity;
-      for (let j = 0; j < others.length; j += 2) road = Math.min(road, dist(p, others[j]) * scale);
-      // how far from the bubbles already placed, in bubble sizes (1 = just touching)
-      let gap = Infinity;
-      const c = middleOf(p);
-      for (const q of placed) {
-        const dx = (Math.abs(c[0] - q[0]) * KX * scale) / BUBBLE.width;
-        const dy = (Math.abs(c[1] - q[1]) * KY * scale) / BUBBLE.height;
-        gap = Math.min(gap, Math.max(dx, dy));
-      }
-      // first: no overlap; then: away from the other routes; a small pull toward the middle of the ride
+      for (let j = 0; j < others.length; j += 2) road = Math.min(road, dist(p, others[j]) * frame.scale);
       const middle = 1 - Math.abs(k / g.length - 0.5);
-      const score = Math.min(gap, 1.2) * 100 + Math.min(road, 60) + middle * 10;
-      if (score > bestScore) {
-        bestScore = score;
-        best = p;
+      for (const [side, reach] of SIDES) {
+        // beside its point on a tail (above or below it, the tail drawn longer when it stands farther off), or on it
+        const off = height / 2 + TAIL + reach;
+        const lift = side === 'up' ? -off : side === 'down' ? off : 0;
+        for (const shift of shiftsToTry(frame.shift(x, y + lift, width, height), width)) {
+          const b = { x: x + shift, y: y + lift, width, height };
+          // its tail and line, from its edge to the point it points at
+          const reachTo = Math.sign(lift) * (Math.abs(lift) - height / 2);
+          const tail = { x, y: y + reachTo / 2, width: 6, height: Math.abs(reachTo) + 2 };
+          // what it covers: other labels and dots, controls, the edge of the room, the routes themselves
+          let hits = 0; // how close it comes to them (with a gap around them)
+          let touch = 0; // whether it covers any of them, its tail and line too
+          for (const q of placed) {
+            hits += overlap(b, q);
+            touch += overlap(b, q, NO_GAP);
+            if (side) touch += overlap(tail, q, NO_GAP);
+          }
+          const hidden = covered(b, samples);
+          // never over a control, the edge of the room, a name tag, a dot or another bubble; the chosen route's
+          // bubble may hide a little of the routes, another way's bubble next to none of them
+          if (touch || frame.clash(b) || (i !== selected && hidden > HIDE_AT_MOST)) continue;
+          // the best of the rest: room around it, not hiding the routes, away from the other routes, beside its route
+          // rather than on it and close to it; a small pull toward the middle of the ride
+          const cost = 100 * hits + 6 * hidden - Math.min(road, 40) - 10 * middle + (side ? 0.6 * reach : 20);
+          if (!best || cost < best.cost) best = { at: { p, shift, lift: Math.round(lift), side, reach }, box: b, cost };
+        }
       }
     }
-    out[i] = { p: best, anchor: anchorAt(best) };
-    placed.push(middleOf(best));
+    if (!best) continue; // no room for it here
+    out[i] = best.at;
+    placed.push(best.box);
   }
   return out;
 }

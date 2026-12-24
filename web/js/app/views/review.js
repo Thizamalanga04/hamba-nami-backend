@@ -366,7 +366,7 @@ function renderList() {
   );
   return html`${header('Check routes')}
     <p class="rv-intro">${INTRO}</p>
-    <h3 class="cap" id="rv-cap">${here.you ? 'Routes near you' : 'Routes near the middle of the map'}</h3>
+    <h3 class="cap eyebrow" id="rv-cap">${here.you ? 'Routes near you' : 'Routes near the middle of the map'}</h3>
     <div class="list" role="group" aria-labelledby="rv-cap">${rows}</div>
     <p class="fine">
       Is a taxi route missing?

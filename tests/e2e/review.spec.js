@@ -228,8 +228,8 @@ test('what riders decided shows on home and on the route preview; a route links 
   await expect(page.locator('#near .tagx.ok').first()).toBeVisible();
   await expect(page.locator('#near .tagx.est')).toHaveCount(0);
   await toPreview(page);
-  await expect(page.locator('#tag')).toContainText('CONFIRMED BY RIDERS');
-  await expect(page.locator('#tag')).not.toContainText('ESTIMATED');
+  await expect(page.locator('#sure')).toContainText('CONFIRMED BY RIDERS');
+  await expect(page.locator('#sure')).not.toContainText('ESTIMATED');
   // "Is this route right?" opens the first taxi of the route; Back returns to the route
   const first = await page.locator('#also [data-action=review-line]').getAttribute('data-line');
   await page.locator('#also').getByRole('button', { name: 'Is this route right?' }).click();
@@ -245,13 +245,39 @@ test('a line riders say is wrong shows the CHECK warning on home, on the route a
   await openApp(page);
   await expect(page.locator('#near .tagx.check').first()).toHaveText('CHECK');
   await toPreview(page);
-  await expect(page.locator('#tag')).toContainText('CHECK: riders say this may be wrong');
+  await expect(page.locator('#sure')).toContainText('CHECK: riders say this may be wrong');
   await page.locator('#go').click();
   await page.getByRole('button', { name: 'Not now' }).click(); // no ride recording
   for (let i = 0; i < 6 && !(await page.locator('#instr-big').textContent()).startsWith('Taxi toward'); i++) {
     await page.locator('#next').click();
   }
   await expect(page.locator('#instr-est')).toHaveText('CHECK: riders say this may be wrong');
+});
+
+test.describe('320 px wide', () => {
+  test.use({ viewport: { width: 320, height: 640 } });
+
+  test('the CHECK warning is at least 12 px everywhere, and fits on the Go-mode card', async ({ page }) => {
+    await fakeServer(page, { reviews: Object.fromEntries(LINE_IDS.map(id => [id, { s: 'disputed', y: 0, n: 4 }])) });
+    await openApp(page);
+    const px = locator => locator.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    expect(await px(page.locator('#near .tagx.check').first()), 'home tag').toBeGreaterThanOrEqual(12);
+    await toPreview(page);
+    expect(await px(page.locator('#sure .sure.check')), 'preview badge').toBeGreaterThanOrEqual(12);
+    await page.locator('#go').click();
+    await page.getByRole('button', { name: 'Not now' }).click(); // no ride recording
+    for (let i = 0; i < 6 && !(await page.locator('#instr-big').textContent()).startsWith('Taxi toward'); i++) {
+      await page.locator('#next').click();
+    }
+    const badge = page.locator('#instr-est .sure.check');
+    await expect(badge).toHaveText('CHECK: riders say this may be wrong');
+    expect(await px(badge), 'Go-mode badge').toBeGreaterThanOrEqual(12);
+    const card = await page.locator('#instr').boundingBox();
+    const box = await badge.boundingBox();
+    expect(box.x + box.width, 'inside the card').toBeLessThanOrEqual(card.x + card.width);
+    expect(box.y + box.height, 'inside the card').toBeLessThanOrEqual(card.y + card.height);
+    expect(await badge.evaluate(el => el.scrollWidth <= el.clientWidth), 'nothing cut off').toBe(true);
+  });
 });
 
 test('route feedback: choose what it is about, a few words, and the map spot only when ticked', async ({ page }) => {

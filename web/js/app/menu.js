@@ -1,8 +1,9 @@
 /* The menu: a panel that slides in from the left (the modal <dialog id="menu" class="drawer">), opened by the menu
    button on home. Escape, a tap beside it and the phone's Back button close it; focus goes back to the menu button.
 
-   Main page: who you are (or Guest), then the rest of the app: your trips, check routes (vote on the right taxi
-   routes), route feedback, ride recording, permit routes (the owner only), install, about, version and updates.
+   Main page: who you are (or Guest), the owner's own group (Scan a permit, Owner dashboard: the owner only), then the
+   rest of the app: your trips, check routes (vote on the right taxi routes), route feedback, ride recording, install,
+   about, version and updates.
    Profile & settings page (inside the panel, with a back arrow): nickname, when you joined, level and votes, backup,
    log out, delete the account, delete the data on this phone.
 
@@ -19,7 +20,7 @@ import { appVersion, deleteMyData } from './about.js';
 import { fieldError, onAccountChange, signOut, updateMe } from './account.js';
 import { dialogHistory } from './nav.js';
 import { initialOf, levelWords, sinceWords, votesWords } from './profile.js';
-import { S, storage } from './state.js';
+import { S, ownerNoteOnPhone, storage } from './state.js';
 
 /** @typedef {import('./state.js').Me} Me */
 /** @typedef {'main' | 'profile'} Page */
@@ -82,6 +83,40 @@ const closeButton = () =>
     ${icon('close')}
   </button>`;
 
+/**
+ * Is this the owner's phone? Signed in as the owner, or the owner page has had owner access on this phone (it sets
+ * 'hn.ownerDevice', which holds no secret: a rider who sets it by hand only gets links to a page that asks for the key).
+ * @param {Me | null} me
+ */
+function isOwner(me) {
+  return (me && me.role === 'owner') || ownerNoteOnPhone();
+}
+
+/**
+ * A row that opens a page of the owner dashboard (owner.html and its hash routes).
+ * @param {string} id
+ * @param {string} href
+ * @param {string} ic
+ * @param {string} title
+ * @param {string} sub
+ */
+const linkRow = (id, href, ic, title, sub) =>
+  html`<a id="${id}" class="mrow" href="${href}">${icon(ic)}<span class="mt">${title}<small>${sub}</small></span></a>`;
+
+/** The owner's own group, before the rider's rows: scan a permit (straight to the camera step) and the dashboard. */
+const ownerGroup = () =>
+  html`<section class="mgroup" aria-labelledby="m-owner-cap">
+    <h3 id="m-owner-cap" class="eyebrow">Owner</h3>
+    <ul class="mlist">
+      <li>
+        ${linkRow('m-scan', 'owner.html#scan', 'camera', 'Scan a permit', 'Take a photo, check it, update the route')}
+      </li>
+      <li>
+        ${linkRow('m-owner', 'owner.html#overview', 'shield', 'Owner dashboard', 'Published routes, reviews and feedback')}
+      </li>
+    </ul>
+  </section>`;
+
 /** The round picture: the nickname's first letter, or a person for a guest. @param {Me | null} me */
 const avatar = me => html`<span class="avatar" aria-hidden="true">${me ? initialOf(me.name) : icon('user')}</span>`;
 
@@ -108,6 +143,7 @@ function mainPage(me) {
           ${icon('key')}Log in
         </button>`
     }
+    ${isOwner(me) ? ownerGroup() : nothing}
     <ul class="mlist">
       <li>${row('trips', 'star', 'Your trips', 'Saved and regular trips')}</li>
       <li>${row('review', 'vote', 'Check routes', 'Vote on the right taxi routes')}</li>
@@ -122,15 +158,6 @@ function mainPage(me) {
           'Helps fix the taxi routes',
         )}
       </li>
-      ${
-        me && me.role === 'owner'
-          ? html`<li>
-            <a id="m-owner" class="mrow" href="owner.html">
-              ${icon('shield')}<span class="mt">Permit routes<small>Add a route from a taxi permit</small></span>
-            </a>
-          </li>`
-          : nothing
-      }
       ${
         install === 'prompt' || install === 'ios' || install === 'manual'
           ? html`<li>${row('install', 'install', 'Install the app', 'Open it from your home screen')}</li>`

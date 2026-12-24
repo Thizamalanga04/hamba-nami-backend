@@ -18,8 +18,8 @@
    scripts/stamp-sw.mjs (npm run stamp; release.sh runs it for you). REVISION changes whenever any shell file changes,
    so every change reaches phones, and the shell files always come from the same version. */
 
-const VERSION = '0.15.0';
-const REVISION = '2c1d13d756c5';
+const VERSION = '0.16.0';
+const REVISION = 'a14ac03f5c48';
 
 // @static-start
 const STATIC_REVS = {
@@ -80,6 +80,8 @@ const SHELL = [
   'js/mapstyle.js',
   'js/owner/access.js',
   'js/owner/api.js',
+  'js/owner/camera.js',
+  'js/owner/checklist.js',
   'js/owner/data.js',
   'js/owner/editor.js',
   'js/owner/evidence.js',
@@ -87,12 +89,17 @@ const SHELL = [
   'js/owner/inbox.js',
   'js/owner/main.js',
   'js/owner/ocr.js',
+  'js/owner/overview.js',
   'js/owner/ownermap.js',
+  'js/owner/photo.js',
   'js/owner/publish.js',
   'js/owner/reviews.js',
+  'js/owner/scan.js',
+  'js/owner/shell.js',
   'js/owner/suggestions.js',
   'js/owner/tapmode.js',
   'js/permit-check.js',
+  'js/permit-fields.js',
   'js/permit.js',
   'js/planner.js',
   'js/search.js',
@@ -114,6 +121,8 @@ const SHELL = [
   'owner.css',
   'owner.html',
   'style.css',
+  'type/archivo-wide-v1.woff2',
+  'type/atkinson-next-v1.woff2',
   'vendor/maplibre-gl.css',
   'vendor/maplibre-gl.js',
   'version.json',

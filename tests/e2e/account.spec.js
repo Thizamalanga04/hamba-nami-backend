@@ -247,7 +247,7 @@ test('profile: who you are, rename, backup off, and the menu items', async ({ pa
     await expect(menu(page).getByRole('button', { name: item })).toBeVisible();
   }
   await expect(menu(page).getByRole('switch', { name: /Ride recording/ })).toHaveAttribute('aria-checked', 'false');
-  await expect(menu(page).getByRole('link', { name: /Permit routes/ })).toHaveCount(0); // riders do not publish
+  await expect(menu(page).locator('.mgroup')).toHaveCount(0); // riders do not publish: no owner rows
   expect(await axe(page), 'menu').toEqual([]);
 
   await page.getByRole('button', { name: 'Profile & settings' }).click();
@@ -362,12 +362,86 @@ test('guest menu: what an account gives; Escape, a tap beside it and Back close 
   await expect(page.locator('#menuBtn')).toBeFocused();
 });
 
-test('the owner sees Permit routes in the menu', async ({ page, baseURL }) => {
+test('the owner account sees its own group in the menu: Scan a permit and Owner dashboard', async ({
+  page,
+  baseURL,
+}) => {
   await fakeServer(page, rider({ name: 'Owner', role: 'owner', level: 'expert' }));
   await openOnLocalhost(page, baseURL);
   await page.locator('#menuBtn').click();
-  const permits = menu(page).getByRole('link', { name: /Permit routes/ });
-  await expect(permits).toBeVisible();
-  await expect(permits).toHaveAttribute('href', 'owner.html');
+  const group = menu(page).getByRole('region', { name: 'Owner' });
+  await expect(group.getByRole('link', { name: /Scan a permit/ })).toHaveAttribute('href', 'owner.html#scan');
+  await expect(group.getByRole('link', { name: /Owner dashboard/ })).toHaveAttribute('href', 'owner.html#overview');
   expect(await axe(page), 'owner menu').toEqual([]);
+});
+
+test("owner rows: hidden for a guest, shown on a phone the owner page marked as the owner's", async ({ page }) => {
+  await page.route('**/api/me', route => route.fulfill({ json: { me: null } }));
+  const openMenu = async () => {
+    await expect(page.locator('#near .li').first()).toBeVisible();
+    await page.locator('#menuBtn').click();
+    await expect(menu(page)).toContainText('Guest');
+  };
+  const scan = menu(page).getByRole('link', { name: /Scan a permit/ });
+  const dashboard = menu(page).getByRole('link', { name: /Owner dashboard/ });
+
+  await page.goto('');
+  await openMenu();
+  await expect(scan).toHaveCount(0);
+  await expect(dashboard).toHaveCount(0);
+  await expect(menu(page).getByRole('region', { name: 'Owner' })).toHaveCount(0);
+
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toBeHidden();
+
+  // what owner.html sets once it has owner access on this phone (it holds no secret)
+  await page.addInitScript(() => localStorage.setItem('hn.ownerDevice', '1'));
+  await page.reload();
+  await openMenu();
+  await expect(scan).toBeVisible();
+  await expect(scan).toHaveAttribute('href', 'owner.html#scan');
+  await expect(scan).toContainText('Take a photo, check it, update the route');
+  await expect(menu(page).locator('#m-scan .ic use')).toHaveAttribute('href', '#i-camera');
+  await expect(dashboard).toBeVisible();
+  await expect(dashboard).toHaveAttribute('href', 'owner.html#overview');
+  await expect(dashboard).toContainText('Published routes, reviews and feedback');
+  expect(await axe(page), "menu on the owner's phone").toEqual([]);
+});
+
+test('Delete my data also forgets the owner key and the Owner rows on this phone', async ({ page }) => {
+  await page.route('**/api/me', route => route.fulfill({ json: { me: null } }));
+  // what owner.html leaves on the owner's phone: its note, and the key when "Remember on this phone" was ticked (or
+  // for this tab only). Set once: the page reloads after the delete.
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('test-seeded')) return;
+    sessionStorage.setItem('test-seeded', '1');
+    localStorage.setItem('hn.ownerDevice', '1');
+    localStorage.setItem('hn-owner-key', 'kept-owner-key');
+    sessionStorage.setItem('hn-owner-key', 'tab-owner-key');
+  });
+  await page.goto('');
+  await expect(page.locator('#near .li').first()).toBeVisible();
+  await page.locator('#menuBtn').click();
+  await expect(menu(page).getByRole('region', { name: 'Owner' })).toBeVisible();
+
+  await menu(page).getByRole('button', { name: 'About & privacy' }).click();
+  await page.getByRole('button', { name: 'Delete my data on this phone' }).click();
+  await expect(page.locator('#dlg-title')).toHaveText('Delete your data?');
+  await expect(page.locator('#dlg-body')).toContainText('The owner key kept on this phone goes too.');
+  const reloaded = page.waitForEvent('load');
+  await page.locator('#dlg-btns').getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.locator('#toast')).toContainText('Hamba nami keeps nothing else about you.');
+  await reloaded;
+
+  await expect(page.locator('#near .li').first()).toBeVisible();
+  const left = await page.evaluate(() => [
+    localStorage.getItem('hn.ownerDevice'),
+    localStorage.getItem('hn-owner-key'),
+    sessionStorage.getItem('hn-owner-key'),
+  ]);
+  expect(left).toEqual([null, null, null]);
+  await page.locator('#menuBtn').click();
+  await expect(menu(page)).toContainText('Guest');
+  await expect(menu(page).getByRole('region', { name: 'Owner' })).toHaveCount(0);
+  await expect(menu(page).locator('.mgroup')).toHaveCount(0);
 });

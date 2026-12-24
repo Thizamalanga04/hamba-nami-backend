@@ -1,44 +1,1615 @@
-/* Hamba nami owner page (permit -> route). The colours, sizes, buttons, dialog and toast come from base.css;
-   only what belongs to this page is here.
-   Phones: the map is a band across the top that stays in view while the steps scroll up under it.
-   Wide screens: the map fills the left side and the steps scroll on the right. */
+/* Hamba nami owner dashboard. Colours, type, sizes, buttons, the dialog and the toast come from base.css; only what
+   belongs to this page is here. The look is a rank sign: dark ground, heavy wide lettering, gold plates for what to do
+   next, green for what is done and live. Flat colour, firm edges, no glow or glass.
+   Phones: a bar at the top (menu button on the left), one view at a time, the map only where it helps.
+   Wide screens (900 px and up): the menu stays on the left, the view on the right. */
 
 :root {
   --flag-h: calc(5px + var(--safe-t));
-  --map-h: 38vh;
+  --topbar-h: 60px;
+  --rail-w: 268px;
+  --pad: var(--sp-4);
+  --map-h: 40vh;
   /* error text: the colour of .btn.danger in base.css (7.1:1 on --card, 6.1:1 on --card-2) */
   --bad-ink: #ff8a84;
+  --gold-ink: #ffcf66; /* gold text on --card: 10:1 */
+  --plate: #12171e; /* a step darker than --card: inset panels */
   /* the toast sits at the very bottom here (the rider app lifts it above its bottom sheet) */
   --toast-b: var(--safe-b);
+  /* the notch side of a phone held sideways (the camera's buttons keep clear of it) */
+  --safe-r: env(safe-area-inset-right, 0px);
 }
 @supports (height: 1svh) {
-  /* the height of the screen with the browser's address bar showing, so the band never grows under it */
+  /* the height of the screen with the browser's address bar showing, so the map never grows under it */
   :root {
-    --map-h: 38svh;
+    --map-h: 40svh;
   }
 }
 
-/* When the browser scrolls to a field (Tab, or a message), it stops below the map band, not under it. */
+/* When the browser scrolls to a field (Tab, or a message), it stops below the bar at the top, not under it. */
 html {
-  scroll-padding-top: calc(var(--flag-h) + var(--map-h) + var(--sp-3));
+  scroll-padding-top: calc(var(--flag-h) + var(--topbar-h) + var(--sp-3));
+}
+/* the route step on a phone keeps the map at the top: fields scroll to below it */
+html:has(.view-scan:not([hidden])[data-step='route']):not(.no-map) {
+  scroll-padding-top: calc(var(--flag-h) + var(--topbar-h) + var(--map-h) + var(--sp-3));
 }
 body {
   padding-top: var(--flag-h);
   background: var(--black);
 }
+/* headings that receive focus from the script (so screen readers start there) need no focus ring */
+[tabindex='-1']:focus {
+  outline: none;
+}
+h1,
+h2,
+h3 {
+  overflow-wrap: anywhere;
+}
 
-/* ---------- the map band ---------- */
+/* ---------- the wordmark ---------- */
 
-.mapband {
+.wordmark {
+  font: var(--display-weight) 18px / 1 var(--font-display);
+  font-stretch: var(--display-stretch);
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.brand-tag {
+  display: inline-block;
+  padding: 4px 6px 3px;
+  border-radius: 4px;
+  background: var(--gold);
+  color: #000;
+  font: 800 10px / 1 var(--font-display);
+  font-stretch: var(--display-stretch);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* ---------- the bar at the top (phones) ---------- */
+
+.topbar {
   position: sticky;
   top: var(--flag-h);
-  z-index: var(--z-controls);
+  z-index: var(--z-popover);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--topbar-h);
+  padding: 0 var(--sp-2);
+  border-bottom: 1px solid var(--line);
+  background: var(--black);
+}
+.icon-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--ink);
+  font-size: 24px;
+}
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  min-height: var(--tap);
+  margin-right: auto;
+  text-decoration: none;
+}
+.topbar-brand .wordmark {
+  white-space: nowrap;
+}
+
+/* how the page acts as the owner: a chip in the bar and in the menu */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--card);
+  color: var(--mute);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.chip .ic {
+  font-size: 18px;
+}
+.chip.compact {
+  /* the whole 48 px is the link; the pill drawn inside it is what shows */
+  position: relative;
+  min-height: var(--tap);
+  border: 0;
+  background: none;
+}
+.chip.compact > :not(.sr-only) {
+  position: relative;
+  z-index: 1;
+}
+.chip.compact::after {
+  content: '';
+  position: absolute;
+  inset: 5px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--card);
+}
+.head-chip {
+  margin-top: var(--sp-3);
+}
+/* locked: the menu's chip says so, and the owner-key card is right under the heading; once is enough */
+.head-chip[data-state='locked'] {
+  display: none;
+}
+.chip[data-state='account'] {
+  color: var(--route);
+}
+.chip[data-state='key'] {
+  color: var(--gold-ink);
+}
+.chip[data-state='locked'] {
+  color: var(--bad-ink);
+}
+
+/* ---------- the frame: menu and view ---------- */
+
+.shell {
+  min-height: calc(100vh - var(--flag-h) - var(--topbar-h));
+}
+.rail {
+  display: none;
+}
+.rail-inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  height: 100%;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--tap);
+  padding: 0 var(--sp-3);
+  text-decoration: none;
+}
+.nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 50px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-md);
+  color: var(--mute);
+  font-weight: 700;
+  text-decoration: none;
+}
+.nav-item .ic {
+  font-size: 22px;
+}
+.nav-label {
+  flex: 1;
+  min-width: 0;
+}
+.nav-item[aria-current='page'] {
+  background: var(--card-2);
+  color: var(--ink);
+  box-shadow: inset 4px 0 0 var(--gold);
+}
+.nav-item[aria-current='page'] .ic {
+  color: var(--gold);
+}
+.nav-count {
+  min-width: 26px;
+  padding: 4px 7px 3px;
+  border-radius: var(--r-pill);
+  background: var(--card-2);
+  color: var(--ink);
+  font: 800 12px / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.nav-count:empty {
+  display: none;
+}
+.nav-item[aria-current='page'] .nav-count {
+  background: var(--black);
+}
+.rail-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin-top: auto;
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line);
+}
+.rail-foot .chip {
+  margin-left: var(--sp-2);
+  min-height: var(--tap);
+}
+.back-app {
+  align-self: stretch;
+}
+@media (hover: hover) {
+  .nav-item:hover,
+  .icon-btn:hover {
+    background: var(--card-2);
+    color: var(--ink);
+  }
+}
+
+/* the menu on phones: slides in from the left */
+dialog.drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(86vw, 320px);
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: calc(var(--flag-h) + var(--sp-3)) var(--sp-3) calc(var(--sp-4) + var(--safe-b));
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: var(--black);
+  color: var(--ink);
+  overflow-y: auto;
+}
+dialog.drawer[open] {
+  display: flex;
+  flex-direction: column;
+  animation: drawer-in var(--t-med) var(--ease);
+}
+dialog.drawer::backdrop {
+  background: rgba(0, 0, 0, 0.62);
+}
+.drawer-close {
+  position: absolute;
+  top: calc(var(--flag-h) + var(--sp-3));
+  right: var(--sp-2);
+  z-index: 1;
+}
+.drawer-nav {
+  flex: 1;
+}
+.drawer-nav .brand {
+  flex-wrap: wrap;
+  row-gap: var(--sp-1);
+  margin-right: 52px;
+  padding-left: var(--sp-2);
+}
+.brand .wordmark {
+  white-space: nowrap;
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+/* ---------- a view ---------- */
+
+.main {
+  min-width: 0;
+  padding: var(--sp-4) var(--pad) calc(48px + var(--safe-b));
+}
+.view {
+  max-width: 760px;
+  margin: 0 auto;
+}
+.view-head {
+  margin: var(--sp-2) 0 var(--sp-5);
+}
+.view-head h1 {
+  margin: 6px 0 0;
+  font-size: 30px;
+  letter-spacing: -0.02em;
+}
+.view-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.lede {
+  max-width: 56ch;
+  margin: var(--sp-2) 0 0;
+  color: var(--mute);
+  font-size: var(--fs-lg);
+  line-height: 1.45;
+}
+.credits {
+  max-width: 760px;
+  margin: 56px auto 0;
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line);
+}
+
+.card {
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 0 0 var(--sp-3);
+}
+.card-head h2 {
+  margin: 0;
+  font-size: var(--fs-xl);
+}
+.card-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-sm);
+  background: var(--card-2);
+  color: var(--gold);
+  font-size: 22px;
+}
+.sub-title {
+  margin: var(--sp-5) 0 var(--sp-2);
+  font: 700 var(--fs-xs) / 1.2 var(--font-display);
+  font-stretch: var(--display-stretch);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.card > .sub-title:first-child {
+  margin-top: 0;
+}
+.section-label {
+  margin: var(--sp-5) 0 var(--sp-3);
+}
+
+/* empty, loading and "not here" lists */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 28px var(--sp-4);
+  border: 1px dashed var(--line);
+  border-radius: var(--r-lg);
+  color: var(--mute);
+  text-align: center;
+  line-height: 1.45;
+}
+.empty b {
+  display: block;
+  color: var(--ink);
+}
+.empty-icon {
+  font-size: 30px;
+  color: var(--gold);
+}
+
+/* a gold plate: something to know before going on */
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0;
+  padding: var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--plate);
+  box-shadow: inset 4px 0 0 var(--gold);
+  line-height: 1.45;
+}
+.note .ic {
+  margin-top: 2px;
+  font-size: 20px;
+  color: var(--gold);
+}
+.note.match {
+  box-shadow: inset 4px 0 0 var(--route);
+  font-weight: 700;
+}
+
+/* ---------- form fields ---------- */
+
+label:not(.btn) {
+  display: block;
+  margin: var(--sp-3) 0 6px;
+  color: var(--mute);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+.label-opt {
+  font-weight: 400;
+}
+label.chk {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--tap);
+  margin: var(--sp-2) 0 0;
+  color: var(--ink);
+  font-size: var(--fs-md);
+}
+input[type='checkbox'] {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--route);
+}
+input:not([type='checkbox'], [type='file']),
+select,
+textarea {
+  width: 100%;
+  min-height: 50px;
+  padding: 12px var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--plate);
+  font-size: 16px; /* smaller text makes iPhones zoom in on the field */
+}
+input:not([type='checkbox'], [type='file']):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline-offset: 0;
+  border-color: var(--route);
+}
+::placeholder {
+  color: #7d8796;
+  opacity: 1;
+}
+/* the permit's words and number: the app's own text face (it tells I, l and 1, and O and 0 apart), with figures of
+   one width so a number reads like the permit's */
+textarea,
+.mono {
+  font-family: var(--font-text);
+  font-variant-numeric: tabular-nums;
+}
+textarea {
+  display: block;
+  resize: vertical;
+  line-height: 1.5;
+}
+.mono {
+  letter-spacing: 0.04em;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.row input {
+  flex: 1;
+  min-width: 0;
+}
+.row .btn {
+  flex: none;
+}
+.two {
+  display: grid;
+  gap: 0 var(--sp-3);
+}
+@media (min-width: 440px) {
+  .two {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+a.btn {
+  text-decoration: none;
+}
+.view-head-row .btn {
+  white-space: nowrap;
+}
+.btn.wide {
+  width: 100%;
+}
+.btn.big {
+  min-height: 58px;
+  font-size: var(--fs-lg);
+}
+.btn.big .ic {
+  font-size: 24px;
+}
+.btn.small {
+  min-height: var(--tap);
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-md);
+}
+.btn .ic {
+  font-size: 20px;
+}
+.btn.icon-only {
+  width: 50px;
+  padding: 0;
+}
+.btn.icon-only .ic {
+  font-size: 22px;
+}
+/* busy (setBusy in js/owner/feedback.js) or not yet (the reason is said next to it) */
+.btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: progress;
+}
+.btn[data-blocked],
+#checkNext[aria-disabled='true'],
+#routeNext[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+.link {
+  min-height: var(--tap);
+}
+@media (hover: hover) {
+  .btn.ghost:hover {
+    background: var(--line);
+  }
+  .btn.solid:hover {
+    filter: brightness(1.08);
+  }
+}
+
+/* the message under a step (js/owner/feedback.js); empty ones take no space but stay for screen readers */
+.msg {
+  margin: var(--sp-2) 0 0;
+  line-height: 1.45;
+}
+.msg:empty {
+  margin: 0;
+}
+.msg.good {
+  color: var(--route);
+}
+.msg.bad {
+  color: var(--bad-ink);
+}
+.msg.info {
+  color: var(--mute);
+}
+/* why a button cannot be used yet, said under it; red after a press */
+.why,
+.pub-why {
+  margin: var(--sp-2) 0 0;
+}
+.why:empty,
+.pub-why:empty {
+  display: none;
+}
+.why.bad,
+.pub-why.bad {
+  color: var(--bad-ink);
+  font-weight: 700;
+}
+
+/* suggestions under a text box (js/owner/suggestions.js) */
+.opts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: var(--sp-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.opt {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 10px var(--sp-3);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--card-2);
+  text-align: left;
+}
+.opt small {
+  margin-left: 6px;
+  color: var(--mute);
+}
+.opt-none {
+  padding: var(--sp-2) 0;
+  color: var(--mute);
+  font-size: var(--fs-sm);
+}
+@media (hover: hover) {
+  .opt:hover {
+    background: var(--line);
+  }
+}
+
+/* ---------- Overview ---------- */
+
+.hero {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  min-height: 128px;
+  padding: var(--sp-5);
+  border-radius: var(--r-xl);
+  background: var(--gold);
+  color: #000;
+  text-decoration: none;
+  transition: transform var(--t-fast) var(--ease);
+}
+.hero:active {
+  transform: scale(0.985);
+}
+.hero:focus-visible {
+  outline-color: var(--ink);
+  outline-offset: 3px;
+}
+.hero-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--r-lg);
+  background: #000;
+  color: var(--gold);
+  font-size: 32px;
+}
+.hero-text {
+  flex: 1;
+  min-width: 0;
+}
+.hero-title {
+  display: block;
+  font: var(--display-weight) 24px / 1.05 var(--font-display);
+  font-stretch: var(--display-stretch);
+  letter-spacing: -0.01em;
+}
+.hero-sub {
+  display: block;
+  margin-top: 6px;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.hero-go {
+  font-size: 28px;
+}
+.resume {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-3);
+  margin: var(--sp-3) 0 0;
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+}
+.resume-text {
+  margin: 0;
+  font-weight: 700;
+}
+.resume-text .ic {
+  color: var(--gold);
+}
+
+.stats {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* phones: one row each, the number on the right */
+.stat {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas:
+    'icon label num'
+    'icon note num';
+  align-items: center;
+  gap: 2px var(--sp-3);
+  min-height: 76px;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 400;
+  text-decoration: none;
+}
+.stat-top {
+  display: contents;
+}
+.stat-top .ic {
+  grid-area: icon;
+  box-sizing: content-box;
+  padding: 9px;
+  border-radius: var(--r-sm);
+  background: var(--card-2);
+  color: var(--gold);
+  font-size: 22px;
+}
+.stat-num {
+  grid-area: num;
+  font-size: 36px;
+  letter-spacing: -0.02em;
+}
+.stat-label {
+  grid-area: label;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.stat-note {
+  grid-area: note;
+  color: var(--mute);
+  font-size: var(--fs-sm);
+}
+@media (hover: hover) {
+  .stat:hover {
+    border-color: var(--mute);
+  }
+}
+@media (min-width: 640px) {
+  .stats {
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--sp-3);
+  }
+  .stat {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      'num icon'
+      'label label'
+      'note note';
+    align-items: start;
+    min-height: 168px;
+    padding: var(--sp-5);
+  }
+  .stat-num {
+    margin: 4px 0 var(--sp-4);
+    font-size: 52px;
+  }
+}
+
+/* ---------- Scan a permit: the bar of steps ---------- */
+
+.stepper {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 6px;
+  margin: 0 0 var(--sp-5);
+  padding: 0;
+  list-style: none;
+}
+.seg {
+  position: relative;
+  min-width: 0;
+}
+.seg-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+}
+.seg[data-state='current'] .seg-bar {
+  background: var(--gold);
+}
+.seg[data-state='done'] .seg-bar {
+  background: var(--route);
+}
+.seg-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--sp-2);
+  color: var(--mute);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+.seg-n {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--card-2);
+  color: var(--mute);
+  font-size: 12px;
+}
+.seg-n .ic {
+  font-size: 15px;
+}
+.seg[data-state='current'] .seg-label {
+  color: var(--ink);
+}
+.seg[data-state='current'] .seg-n {
+  background: var(--gold);
+  color: #000;
+}
+.seg[data-state='done'] .seg-n {
+  background: var(--route);
+  color: var(--on-route);
+}
+.seg-word {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* narrow phones: the bars show how far along; only the step on screen says its number and name, on one line under
+   them (the other steps keep theirs for screen readers) */
+@media (max-width: 479px) {
+  .stepper {
+    padding-bottom: 34px;
+  }
+  .seg-label {
+    position: absolute;
+    top: 14px;
+    left: 0;
+    white-space: nowrap;
+  }
+  .seg:last-child .seg-label {
+    left: auto;
+    right: 0;
+  }
+  .seg-word {
+    overflow: visible;
+  }
+  .seg:not([data-state='current']) .seg-label {
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+
+.step-title {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-2xl);
+}
+.step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-3);
+  margin: 0 0 var(--sp-2);
+}
+.step-head .step-title {
+  margin: 0;
+}
+.step-lede {
+  margin: 0 0 var(--sp-4);
+}
+.step-actions {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--sp-2);
+  margin-top: var(--sp-5);
+}
+.step-actions > :only-child {
+  grid-column: 1 / -1;
+}
+.step-actions .btn.solid .ic {
+  margin-left: 2px;
+}
+
+/* ---------- step 1: the photo ---------- */
+
+.cam-card {
+  padding: var(--sp-5);
+}
+/* a permit in a frame, drawn with the same gold corners as the viewfinder */
+.cam-art {
+  display: grid;
+  place-items: center;
+  height: 168px;
+  margin: 0 0 var(--sp-4);
+  border-radius: var(--r-md);
+  background: var(--plate);
+}
+.cam-art-doc {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 128px;
+  border-radius: 6px;
+  background: var(--card-2);
+  color: var(--mute);
+  font-size: 40px;
+}
+.cam-art-doc i {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border: 0 solid var(--gold);
+}
+.cam-art-doc i:nth-child(1) {
+  top: -10px;
+  left: -10px;
+  border-width: 4px 0 0 4px;
+  border-top-left-radius: 6px;
+}
+.cam-art-doc i:nth-child(2) {
+  top: -10px;
+  right: -10px;
+  border-width: 4px 4px 0 0;
+  border-top-right-radius: 6px;
+}
+.cam-art-doc i:nth-child(3) {
+  bottom: -10px;
+  left: -10px;
+  border-width: 0 0 4px 4px;
+  border-bottom-left-radius: 6px;
+}
+.cam-art-doc i:nth-child(4) {
+  bottom: -10px;
+  right: -10px;
+  border-width: 0 4px 4px 0;
+  border-bottom-right-radius: 6px;
+}
+.cam-lede {
+  margin: 0 0 var(--sp-4);
+  font-size: var(--fs-lg);
+  line-height: 1.45;
+}
+.alt-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+/* the camera could not be used: what happened, how to fix it, other ways */
+.problem {
+  border-color: #5a3a3a;
+}
+.problem-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: var(--sp-3);
+  border-radius: 50%;
+  background: #3a2426;
+  color: var(--bad-ink);
+  font-size: 24px;
+}
+.problem-title {
+  margin: 0 0 var(--sp-2);
+  font: var(--display-weight) var(--fs-xl) / 1.2 var(--font-display);
+  font-stretch: var(--display-stretch);
+}
+.problem-text {
+  margin: 0;
+  line-height: 1.5;
+}
+.problem-steps {
+  margin: var(--sp-3) 0 0;
+}
+/* how to allow the camera, for each kind of phone: the phone's name as a small label, the taps under it */
+.fix-ways {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+}
+.fix-way {
+  padding: var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--plate);
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+.fix-way dt {
+  margin: 0 0 var(--sp-1);
+  color: var(--gold-ink);
+  font: 800 var(--fs-xs) / 1.2 var(--font-display);
+  font-stretch: var(--display-stretch);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.fix-way dd {
+  margin: 0;
+  line-height: 1.45;
+}
+/* the arrow between two taps ("aA > Website Settings") */
+.fix-way .then {
+  display: inline-block;
+  margin: 0 2px;
+  font-size: 14px;
+  color: var(--gold-ink);
+  vertical-align: -2px;
+}
+.fix-then {
+  margin: var(--sp-3) 0 0;
+}
+.problem-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-4);
+}
+.problem-btns .btn {
+  flex: 1 1 auto;
+}
+/* the main way forward comes first */
+.problem-btns .btn.solid {
+  order: -1;
+}
+
+/* the photo being read: a line moves down it while the phone reads */
+.read-card {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: var(--sp-4);
+  align-items: start;
+}
+.thumb {
+  position: relative;
+  margin: 0;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: var(--r-sm);
+  background: var(--plate);
+}
+.thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.scanline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: var(--gold);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+}
+.read-card.is-reading .scanline {
+  opacity: 1;
+  animation: scan 1.8s var(--ease) infinite alternate;
+}
+@keyframes scan {
+  to {
+    top: calc(100% - 3px);
+  }
+}
+.read-side {
+  min-width: 0;
+}
+.read-side .msg {
+  margin: 0 0 var(--sp-2);
+  font-weight: 700;
+}
+.meter {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 0 0 var(--sp-3);
+}
+.meter progress {
+  flex: 1;
+  min-width: 0;
+  height: 10px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--card-2);
+  appearance: none;
+  overflow: hidden;
+}
+.meter progress::-webkit-progress-bar {
+  background: var(--card-2);
+}
+.meter progress::-webkit-progress-value {
+  background: var(--route);
+  border-radius: 5px;
+  transition: width var(--t-med) var(--ease);
+}
+.meter progress::-moz-progress-bar {
+  background: var(--route);
+}
+.meter-pct {
+  min-width: 3.2em;
+  font-size: var(--fs-lg);
+  text-align: right;
+}
+.text-card .fine {
+  margin: 0 0 var(--sp-2);
+}
+.text-card label {
+  margin-top: 0;
+}
+
+/* ---------- the camera ---------- */
+
+dialog.camera {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #000;
+  color: #fff;
+  overflow: hidden;
+  container: camera / size;
+}
+dialog.camera::backdrop {
+  background: #000;
+}
+.cam-stage {
+  position: absolute;
+  inset: 0;
+}
+.cam-stage video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+/* over the picture: the words at the top, the buttons at the bottom, and the frame in all the room between them */
+.cam-layout {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template:
+    'top' auto
+    'window' minmax(0, 1fr)
+    'bar' auto
+    / minmax(0, 1fr);
+}
+.cam-top {
+  position: relative;
+  z-index: 1;
+  grid-area: top;
+  padding: calc(var(--flag-h) + var(--sp-4)) var(--sp-5) 0;
+  text-align: center;
+}
+.cam-title {
+  margin: 0;
+  font-size: var(--fs-xl);
+  color: #fff;
+}
+.cam-hint {
+  margin: 6px auto 0;
+  max-width: 30ch;
+  color: #e8ebef;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.cam-window {
+  grid-area: window;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-4) var(--sp-3);
+  container-type: size;
+  pointer-events: none;
+}
+/* the permit-shaped frame, as big as fits in that room: everything outside it is dimmed, gold corners mark it */
+.cam-frame {
+  position: relative;
+  width: min(86cqw, calc(100cqh / 1.414), 520px);
+  aspect-ratio: 1 / 1.414;
+  border-radius: 12px;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.5);
+  container-type: inline-size;
+}
+/* the corners grow and shrink with the frame (a fifth of its width, at most 40 px), so they never meet */
+.cam-frame i {
+  --edge: clamp(3px, 1.6cqi, 5px);
+  --bend: clamp(6px, 4.5cqi, 14px);
+  --out: calc(var(--edge) * -0.6);
+  position: absolute;
+  width: clamp(14px, 20cqi, 40px);
+  aspect-ratio: 1;
+  border: 0 solid var(--gold);
+}
+.cam-frame .tl {
+  top: var(--out);
+  left: var(--out);
+  border-width: var(--edge) 0 0 var(--edge);
+  border-top-left-radius: var(--bend);
+}
+.cam-frame .tr {
+  top: var(--out);
+  right: var(--out);
+  border-width: var(--edge) var(--edge) 0 0;
+  border-top-right-radius: var(--bend);
+}
+.cam-frame .bl {
+  bottom: var(--out);
+  left: var(--out);
+  border-width: 0 0 var(--edge) var(--edge);
+  border-bottom-left-radius: var(--bend);
+}
+.cam-frame .br {
+  bottom: var(--out);
+  right: var(--out);
+  border-width: 0 var(--edge) var(--edge) 0;
+  border-bottom-right-radius: var(--bend);
+}
+.cam-status {
+  position: relative;
+  z-index: 1;
+  grid-area: window;
+  align-self: center;
+  justify-self: center;
+  margin: 0;
+  padding: 0 var(--sp-3);
+  font-weight: 700;
+  text-align: center;
+}
+.cam-bar {
+  position: relative;
+  z-index: 1;
+  grid-area: bar;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-3) calc(var(--sp-5) + var(--safe-b));
+}
+.cam-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 64px;
+  padding: var(--sp-1) var(--sp-1);
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: #fff;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+.cam-side .ic {
+  font-size: 26px;
+}
+.cam-side:focus-visible,
+.shutter:focus-visible {
+  outline-color: var(--gold);
+}
+.shutter {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 78px;
+  height: 78px;
+  padding: 0;
+  border: 5px solid #fff;
+  border-radius: 50%;
+  background: transparent;
+}
+.shutter-ring {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform var(--t-fast) var(--ease);
+}
+.shutter:active .shutter-ring {
+  transform: scale(0.88);
+}
+/* until the picture shows, the button is dimmed (pressing it says the camera is still starting) */
+.camera:not(.is-live) .shutter {
+  opacity: 0.45;
+}
+@media (min-width: 900px) {
+  dialog.camera {
+    inset: 0;
+    width: min(960px, 92vw);
+    height: min(760px, 90vh);
+    margin: auto;
+    border-radius: var(--r-xl);
+  }
+  dialog.camera::backdrop {
+    background: rgba(0, 0, 0, 0.85);
+  }
+  .cam-top {
+    padding-top: var(--sp-5);
+  }
+}
+/* a phone held sideways (or any short, wide camera screen): the buttons go to a column on the right and the words
+   shrink to two short lines, so the frame can be nearly as tall as the screen */
+@container camera (orientation: landscape) and (max-height: 560px) {
+  .cam-layout {
+    grid-template:
+      'top bar' auto
+      'window bar' minmax(0, 1fr)
+      / minmax(0, 1fr) auto;
+  }
+  .cam-top {
+    padding: calc(var(--flag-h) + var(--sp-2)) var(--sp-4) 0;
+  }
+  .cam-title {
+    font-size: var(--fs-lg);
+  }
+  .cam-hint {
+    max-width: none;
+    margin-top: 2px;
+    font-size: var(--fs-sm);
+  }
+  .cam-window {
+    padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  }
+  .cam-bar {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr auto 1fr;
+    justify-items: center;
+    width: calc(112px + var(--safe-r));
+    padding: var(--sp-3) calc(var(--sp-2) + var(--safe-r)) calc(var(--sp-3) + var(--safe-b)) var(--sp-2);
+  }
+  .cam-side {
+    width: 100%;
+  }
+}
+
+/* ---------- step 2: the checklist ---------- */
+
+.count-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 6px var(--sp-3);
+  border-radius: var(--r-pill);
+  background: var(--card-2);
+  color: var(--mute);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+.count-pill .num {
+  color: var(--ink);
+  font-size: var(--fs-lg);
+}
+.count-pill.is-done {
+  background: var(--route);
+  color: var(--on-route);
+}
+.count-pill.is-done .num {
+  color: var(--on-route);
+}
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ck {
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+}
+.ck[data-state='open'] {
+  border-color: var(--gold);
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+.ck[data-state='locked'] {
+  background: transparent;
+}
+.ck-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+.ck-n {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--card-2);
+  color: var(--mute);
+  font: 800 16px / 1 var(--font-display);
+  font-stretch: var(--display-stretch);
+}
+.ck[data-state='open'] .ck-n {
+  background: var(--gold);
+  color: #000;
+}
+.ck[data-state='done'] .ck-n {
+  background: var(--route);
+  color: var(--on-route);
+}
+.ck-title {
+  flex: 1 1 8em;
+  margin: 0;
+  font: var(--display-weight) var(--fs-lg) / 1.2 var(--font-display);
+  font-stretch: var(--display-stretch);
+}
+.ck[data-state='locked'] .ck-title {
+  color: var(--mute);
+}
+.ck-tag {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--card-2);
+  color: var(--gold-ink);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+.ck-tag.is-found {
+  color: var(--route);
+}
+/* the owner changed the box: their own word, neither read nor guessed */
+.ck-tag.is-typed {
+  color: var(--ink);
+}
+.ck[data-state='locked'] .ck-tag,
+.ck[data-state='done'] .ck-tag {
+  display: none;
+}
+.ck-locked {
+  margin: var(--sp-2) 0 0 46px;
+  color: var(--mute);
+  font-size: var(--fs-sm);
+}
+.ck-body,
+.ck-done {
+  margin-top: var(--sp-3);
+}
+.ck:not([data-state='open']) .ck-body,
+.ck:not([data-state='done']) .ck-done,
+.ck:not([data-state='locked']) .ck-locked {
+  display: none;
+}
+.ck-body .fine {
+  margin: var(--sp-2) 0 0;
+}
+.ck-body .two label {
+  margin-top: 0;
+}
+.ck-body .two > div {
+  margin-bottom: var(--sp-2);
+}
+.ck-ok {
+  width: 100%;
+  margin-top: var(--sp-3);
+}
+#permitNo {
+  font-size: 19px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.ck-done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--sp-3);
+  padding-left: 46px;
+}
+.ck-value {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.ck-value .ic {
+  font-size: 18px;
+  color: var(--route);
+}
+.ck .note.match {
+  margin: var(--sp-3) 0 0;
+}
+.ck:not([data-state='done']) .note.match {
+  display: none;
+}
+
+/* ---------- step 3: the route ---------- */
+
+/* Every step of a scan has the same column (the route step needs the width for its map), so the title, the bar of
+   steps and "Start again" stay in one place from step to step. The other steps keep a readable width, on the left. */
+.view-scan {
+  max-width: 1280px;
+}
+.view-scan > .step:not(.step-route) {
+  max-width: 760px;
+}
+.map-slot {
+  position: relative;
   height: var(--map-h);
+  min-height: 220px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
   background: var(--land);
 }
+.mapband,
 #map {
   position: absolute;
   inset: 0;
+}
+/* phones: the map stays at the top while the road list scrolls under it */
+.map-slot-route {
+  position: sticky;
+  top: calc(var(--flag-h) + var(--topbar-h));
+  z-index: var(--z-controls);
+  margin: 0 calc(-1 * var(--pad)) var(--sp-4);
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+/* Short screens (a phone held sideways): a map held at the top would leave the form a thin strip, less still with
+   the keyboard up. The bar at the top scrolls away with the page, and the map sits beside the form, held in view
+   while the form scrolls; a screen too narrow for both side by side scrolls the map away with the page. */
+@media (max-height: 500px) and (max-width: 899px) {
+  .topbar {
+    position: relative;
+    top: auto;
+  }
+  html,
+  html:has(.view-scan:not([hidden])[data-step='route']):not(.no-map) {
+    scroll-padding-top: calc(var(--flag-h) + var(--sp-3));
+  }
+  .map-slot-route {
+    position: relative;
+    top: auto;
+  }
+}
+@media (max-height: 500px) and (min-width: 540px) and (max-width: 899px) {
+  .route-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: var(--sp-4);
+    align-items: start;
+  }
+  .map-slot-route {
+    position: sticky;
+    top: calc(var(--flag-h) + var(--sp-2));
+    height: calc(100vh - var(--flag-h) - var(--sp-2) * 2);
+    min-height: 200px;
+    margin: 0;
+    border-width: 1px;
+    border-radius: var(--r-lg);
+  }
+  .no-map .route-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@supports (height: 1svh) {
+  @media (max-height: 500px) and (min-width: 540px) and (max-width: 899px) {
+    .map-slot-route {
+      height: calc(100svh - var(--flag-h) - var(--sp-2) * 2);
+    }
+  }
 }
 .maplibregl-ctrl-attrib {
   font-size: 10px;
@@ -49,7 +1620,6 @@ body {
   color: var(--ink);
   font-weight: 400;
 }
-
 /* "Tap the map" mode: a gold banner with what to tap, and a crosshair in the middle for keyboard users */
 .tapbar {
   position: absolute;
@@ -94,7 +1664,6 @@ body {
   pointer-events: none;
   filter: drop-shadow(0 0 2px #000);
 }
-
 /* no WebGL: no map, a short note instead, and no "choose on the map" buttons */
 .map-note {
   margin: 0;
@@ -102,286 +1671,48 @@ body {
   color: var(--mute);
   font-size: var(--fs-sm);
 }
-.no-map {
-  scroll-padding-top: calc(var(--flag-h) + var(--sp-3));
-}
-.no-map .mapband {
-  position: static;
+.no-map .map-slot {
   height: auto;
+  min-height: 0;
+}
+.no-map .mapband,
+.no-map .map-slot-route {
+  position: static;
 }
 .no-map [data-action='tap'] {
   display: none;
 }
 
-/* ---------- the steps ---------- */
-
-.panel {
-  max-width: 640px;
-  margin: 0 auto;
-  padding: var(--sp-2) var(--sp-4) calc(40px + var(--safe-b));
-}
-.page-head {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: flex-start;
-  margin: var(--sp-2) 0 var(--sp-1);
-}
-.page-head h1 {
-  margin: 8px 0 2px;
-  font-size: var(--fs-xl);
-}
-.page-head .fine {
-  margin: 0;
-}
-.back {
+.ends {
   display: grid;
-  place-items: center;
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--r-pill);
-  color: var(--route);
-  font-size: var(--fs-2xl);
+  gap: 0 var(--sp-3);
 }
-
-.card {
-  margin: var(--sp-3) 0;
-  padding: var(--sp-4);
-  border-radius: var(--r-lg);
-  background: var(--card);
-}
-.card h2 {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin: 0 0 var(--sp-3);
-  font-size: var(--fs-lg);
-}
-.card h3 {
-  margin: var(--sp-4) 0 var(--sp-2);
-  font-size: var(--fs-md);
-}
-.card .fine {
-  margin: var(--sp-1) 0 var(--sp-3);
-}
-/* headings that receive focus from the script (so screen readers start there) need no focus ring */
-[tabindex='-1']:focus {
-  outline: none;
-}
-.step {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 26px;
-  height: 26px;
+.end-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
   border-radius: 50%;
+  vertical-align: 0;
+}
+.end-dot.from {
   background: var(--route);
-  color: var(--on-route);
-  font-size: var(--fs-sm);
 }
-.credits {
-  margin: var(--sp-4) 0 0;
+.end-dot.to {
+  background: var(--red);
 }
-/* "On this page": quick ways to the permit steps, the rider reviews and the feedback */
-.jump {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  margin: var(--sp-2) 0 0;
+#whichField label {
+  margin-top: var(--sp-2);
 }
-.jump a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 var(--sp-3);
-  border-radius: var(--r-pill);
-  background: var(--card);
-  font-size: var(--fs-sm);
-  text-decoration: none;
+.route-panel .sub-title {
+  margin-top: var(--sp-5);
 }
-/* a card heading with a small button at the end (load again) */
-.card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  margin: 0 0 var(--sp-2);
-}
-.card-head h2 {
-  margin: 0;
-}
-.card h2 > .ic {
-  font-size: 22px;
-  color: var(--route);
-}
-
-/* ---------- form fields ---------- */
-
-label:not(.btn) {
-  display: block;
-  margin: var(--sp-3) 0 var(--sp-1);
-  color: var(--mute);
-  font-size: var(--fs-sm);
-}
-label.chk {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-height: 44px;
-  color: var(--ink);
-  font-size: var(--fs-md);
-}
-input[type='checkbox'] {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  margin: 0;
-  accent-color: var(--route);
-}
-input:not([type='checkbox'], [type='file']),
-select,
-textarea {
-  width: 100%;
-  min-height: 48px;
-  padding: 11px var(--sp-3);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--card-2);
-  font-size: 16px; /* smaller text makes iPhones zoom in on the field */
-}
-::placeholder {
-  color: var(--mute);
-  opacity: 1;
-}
-textarea {
-  display: block;
-  resize: vertical;
-  font-family: ui-monospace, Menlo, monospace;
-  line-height: 1.45;
-}
-.row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-.row input {
-  flex: 1;
-  min-width: 0;
-}
-.row .btn {
-  flex: none;
-}
-
-.btn.wide {
-  width: 100%;
+#backField {
   margin-top: var(--sp-3);
 }
-.btn.small {
-  min-height: 44px;
-  padding: 0 var(--sp-3);
-  font-size: var(--fs-md);
+#drawBtn {
+  margin-top: var(--sp-3);
 }
-.btn.icon-only {
-  width: 50px;
-  padding: 0;
-  font-size: 22px;
-}
-/* busy: waiting for the server or for the phone (see setBusy in js/owner/feedback.js) */
-.btn[aria-disabled='true'] {
-  opacity: 0.55;
-  cursor: progress;
-}
-
-/* signed in with the owner's passkey: step 1 needs nothing more */
-.signed-in {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin: 0;
-  color: var(--route);
-  font-weight: 700;
-}
-.signed-in .ic {
-  font-size: 22px;
-}
-
-/* the permit photo: the real file inputs are visually hidden (still reachable with Tab), their labels are the buttons.
-   Two side by side, or one above the other when the screen is too narrow for both. */
-.photo-btns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12em, 1fr));
-  gap: var(--sp-2);
-}
-.file-btn {
-  cursor: pointer;
-}
-.file-input:focus-visible + .file-btn {
-  outline: 3px solid var(--route);
-  outline-offset: 2px;
-}
-.file-input:disabled + .file-btn {
-  opacity: 0.55;
-  cursor: progress;
-}
-.ocr-bar {
-  display: block;
-  width: 100%;
-  height: 8px;
-  margin-top: var(--sp-2);
-  accent-color: var(--route);
-}
-
-/* the message under each step (js/owner/feedback.js); empty ones take no space but stay for screen readers */
-.msg {
-  margin: var(--sp-2) 0 0;
-}
-.msg:empty {
-  margin: 0;
-}
-.msg.good {
-  color: var(--route);
-}
-.msg.bad {
-  color: var(--bad-ink);
-}
-.msg.info {
-  color: var(--mute);
-}
-
-/* suggestions under a text box (js/owner/suggestions.js) */
-.opts {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: var(--sp-1) 0 0;
-  padding: 0;
-  list-style: none;
-}
-.opt {
-  width: 100%;
-  min-height: 44px;
-  padding: 10px var(--sp-3);
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--card-2);
-  text-align: left;
-}
-.opt small {
-  margin-left: 6px;
-  color: var(--mute);
-}
-.opt-none {
-  padding: var(--sp-2) 0;
-  color: var(--mute);
-  font-size: var(--fs-sm);
-}
-@media (hover: hover) {
-  .opt:hover {
-    background: var(--line);
-  }
-}
-
-/* ---------- the road list ---------- */
 
 .items {
   display: flex;
@@ -390,6 +1721,7 @@ textarea {
   margin: 0 0 var(--sp-2);
   padding: 0;
   list-style: none;
+  counter-reset: road;
 }
 .item {
   display: flex;
@@ -397,11 +1729,12 @@ textarea {
   align-items: center;
   gap: 6px var(--sp-2);
   padding: 6px 6px 6px var(--sp-3);
+  border: 1px solid var(--line);
   border-radius: var(--r-md);
-  background: var(--card-2);
+  background: var(--card);
 }
 .item.missing {
-  outline: 1.5px solid var(--bad-ink);
+  border-color: var(--bad-ink);
 }
 .item-icon {
   font-size: 20px;
@@ -411,14 +1744,23 @@ textarea {
   flex: 1 1 7.5em;
   min-width: 0;
   overflow-wrap: anywhere;
+  font-weight: 700;
 }
 .item-name small {
   display: block;
   color: var(--mute);
   font-size: var(--fs-xs);
+  font-weight: 400;
 }
 .item.missing .item-name small {
   color: var(--bad-ink);
+}
+/* a listed road the drawn route does not use: look again */
+.item.unused {
+  border-color: var(--gold);
+}
+.item.unused .item-name small {
+  color: var(--gold-ink);
 }
 .item-actions {
   display: flex;
@@ -427,11 +1769,11 @@ textarea {
 }
 .item-btn,
 .item-use {
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--tap);
+  min-height: var(--tap);
   border: 0;
   border-radius: var(--r-sm);
-  background: var(--card);
+  background: var(--card-2);
 }
 .item-btn {
   display: grid;
@@ -447,66 +1789,52 @@ textarea {
   color: var(--route);
   font-weight: 700;
 }
-
 .warn {
   margin: var(--sp-2) 0 0;
   padding-left: 18px;
-  color: var(--gold);
+  color: var(--gold-ink);
   font-size: var(--fs-sm);
 }
 .warn:empty {
   display: none;
 }
-
-/* ---------- published routes ---------- */
-
-.live {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.warn > li + li {
+  margin-top: var(--sp-2);
 }
-.live-item {
-  display: flex;
-  flex-wrap: wrap;
+/* the long stretches on roads the permit does not list, folded under the one-line summary */
+.gaps {
+  margin-top: var(--sp-1);
+  color: var(--mute);
+}
+.gaps summary {
+  display: inline-flex;
   align-items: center;
-  gap: var(--sp-2);
-  padding: 10px var(--sp-3);
-  border-radius: var(--r-md);
-  background: var(--card-2);
+  min-height: var(--tap);
+  color: var(--gold-ink);
+  font-weight: 700;
+  cursor: pointer;
 }
-.live-name {
-  flex: 1 1 12em;
-  min-width: 0;
+.gaps summary:focus-visible {
+  outline: 2px solid var(--gold-ink);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+.gaps ul {
   margin: 0;
+  padding-left: 18px;
 }
-.live-name small {
-  display: block;
-  color: var(--mute);
-  font-size: var(--fs-xs);
+.gaps li + li {
+  margin-top: var(--sp-1);
 }
-.live-actions {
-  display: flex;
-  gap: var(--sp-2);
-  margin-left: auto;
+.gaps p {
+  margin: var(--sp-2) 0 0;
 }
-.live-item .btn {
-  background: var(--card);
-}
-.live-none {
-  color: var(--mute);
-  font-size: var(--fs-sm);
-}
-
-/* ---------- step 3 with a way riders suggested ---------- */
-
+/* the route step with a way riders suggested */
 .way-note {
   margin: 0 0 var(--sp-3);
   padding: var(--sp-3);
   border-radius: var(--r-md);
-  background: var(--card-2);
+  background: var(--plate);
   box-shadow: inset 4px 0 0 var(--route);
 }
 .way-note p {
@@ -516,10 +1844,13 @@ textarea {
   color: var(--route);
 }
 
-/* ---------- step 4: what the route rests on ---------- */
+/* ---------- step 4: names, checks, publish ---------- */
 
 .replaces-fixed {
   margin: var(--sp-3) 0 0;
+}
+#step-update .card label:first-of-type {
+  margin-top: 0;
 }
 .checks {
   display: flex;
@@ -535,7 +1866,7 @@ textarea {
   gap: var(--sp-3);
   padding: 10px var(--sp-3);
   border-radius: var(--r-md);
-  background: var(--card-2);
+  background: var(--plate);
 }
 .check-icon {
   margin-top: 1px;
@@ -570,7 +1901,7 @@ textarea {
   letter-spacing: 0.04em;
 }
 .check.warn .check-state {
-  color: var(--gold);
+  color: var(--gold-ink);
 }
 .check.fail .check-state {
   color: var(--bad-ink);
@@ -582,25 +1913,32 @@ textarea {
   font-size: var(--fs-sm);
   line-height: 1.4;
 }
+#checksNote {
+  margin: var(--sp-3) 0 0;
+}
 /* the owner's own word: a bigger box to tick */
 label.chk.tick {
   align-items: flex-start;
   margin-top: var(--sp-3);
-  padding: var(--sp-2) 0;
+  padding: var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--plate);
   font-weight: 700;
+  cursor: pointer;
 }
 label.chk.tick input {
-  margin-top: 1px;
+  margin-top: 0;
+}
+.status-note {
+  margin: var(--sp-3) 0 0;
 }
 /* how riders will see the route: the same badges as the rider app (style.css .sure) */
 .tag {
   display: inline-block;
-  padding: 3px 7px;
+  padding: 4px 8px;
   border-radius: 6px;
-  font-size: 10.5px;
-  font-weight: 800;
+  font: 800 10.5px / 1.2 var(--font-text);
   letter-spacing: 0.08em;
-  line-height: 1.2;
   vertical-align: middle;
 }
 .tag.permit {
@@ -611,22 +1949,149 @@ label.chk.tick input {
   background: var(--route);
   color: var(--on-route);
 }
-/* why Publish is blocked, said next to it; red after a press while blocked */
-.pub-why {
-  margin: var(--sp-3) 0 0;
-}
-.pub-why:empty {
-  display: none;
-}
-.pub-why.bad {
-  color: var(--bad-ink);
-  font-weight: 700;
-}
-.btn[data-blocked] {
-  cursor: not-allowed;
+.tag.plain {
+  background: var(--card-2);
+  color: var(--mute);
 }
 
-/* ---------- rider reviews ---------- */
+/* ---------- done ---------- */
+
+.done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--sp-4) 0;
+  text-align: center;
+}
+.done-tick {
+  width: 96px;
+  height: 96px;
+  margin-bottom: var(--sp-3);
+}
+.tick-ring {
+  fill: rgba(34, 201, 138, 0.12);
+  stroke: var(--route);
+  stroke-width: 4;
+  stroke-dasharray: 176;
+  stroke-dashoffset: 176;
+}
+.tick-mark {
+  fill: none;
+  stroke: var(--route);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+}
+.done-tick.is-drawn .tick-ring {
+  animation: draw 520ms var(--ease) forwards;
+}
+.done-tick.is-drawn .tick-mark {
+  animation: draw 340ms var(--ease) 420ms forwards;
+}
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.done h2 {
+  margin: 0;
+  font-size: 30px;
+}
+.done-lede {
+  max-width: 40ch;
+  margin: var(--sp-2) 0 var(--sp-5);
+  color: var(--mute);
+  font-size: var(--fs-lg);
+  line-height: 1.45;
+}
+.summary {
+  width: 100%;
+  max-width: 520px;
+  text-align: left;
+}
+.done .note {
+  width: 100%;
+  max-width: 520px;
+  text-align: left;
+}
+.done-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-2);
+  width: 100%;
+  max-width: 520px;
+  margin-top: var(--sp-3);
+}
+.done-btns .btn {
+  flex: 1 1 200px;
+}
+
+/* ---------- route cards (Published routes, and the done screen) ---------- */
+
+.split {
+  display: grid;
+  gap: var(--sp-4);
+}
+.route-cards {
+  display: grid;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.route-card {
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+}
+.route-card.is-shown {
+  border-color: var(--gold);
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+.rc-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.rc-name {
+  margin: var(--sp-3) 0 var(--sp-2);
+  font-size: var(--fs-xl);
+}
+.facts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.facts li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  color: #d3d9e2;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.facts .ic {
+  margin-top: 1px;
+  font-size: 18px;
+  color: var(--mute);
+}
+.rc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-4);
+}
+.rc-actions .btn {
+  flex: 1 1 auto;
+}
+
+/* ---------- Rider reviews and Feedback ---------- */
 
 .rv-list,
 .ways,
@@ -644,19 +2109,20 @@ label.chk.tick input {
   align-items: flex-start;
   gap: var(--sp-3);
   width: 100%;
-  min-height: var(--tap);
-  padding: 10px var(--sp-3);
-  border: 0;
+  min-height: 64px;
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
   border-radius: var(--r-md);
-  background: var(--card-2);
+  background: var(--card);
   text-align: left;
 }
 .rv-open[aria-current='true'] {
+  border-color: var(--gold);
   box-shadow: inset 4px 0 0 var(--gold);
 }
 @media (hover: hover) {
   .rv-open:hover {
-    background: var(--line);
+    background: var(--card-2);
   }
 }
 .rv-icon {
@@ -679,22 +2145,33 @@ label.chk.tick input {
 .rv-name small,
 .rv-state small {
   display: block;
+  margin-top: 2px;
   color: var(--mute);
   font-size: var(--fs-xs);
   font-weight: 400;
 }
-.rv-detail {
-  margin-top: var(--sp-4);
-  padding-top: var(--sp-3);
-  border-top: 1px solid var(--line);
+.rv-pane {
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+}
+.rv-pane .map-slot {
+  height: 32vh;
+  min-height: 200px;
+  margin-bottom: var(--sp-4);
+}
+.rv-detail h2 {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-xl);
 }
 .rv-detail h3 {
-  margin-top: 0;
-  overflow-wrap: anywhere;
-}
-.rv-detail h4 {
-  margin: var(--sp-4) 0 var(--sp-2);
-  font-size: var(--fs-md);
+  margin: var(--sp-5) 0 var(--sp-2);
+  font: 700 var(--fs-xs) / 1.2 var(--font-display);
+  font-stretch: var(--display-stretch);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mute);
 }
 .rv-state {
   display: flex;
@@ -710,9 +2187,9 @@ label.chk.tick input {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2) var(--sp-3);
-  padding: 10px var(--sp-3);
+  padding: var(--sp-3);
   border-radius: var(--r-md);
-  background: var(--card-2);
+  background: var(--plate);
 }
 .way-name,
 .vote-text {
@@ -747,7 +2224,7 @@ label.chk.tick input {
 .way .btn,
 .vote .btn,
 .fb .btn {
-  background: var(--card);
+  background: var(--card-2);
 }
 .way .btn.solid {
   background: var(--route);
@@ -791,12 +2268,11 @@ label.chk.tick input {
 .swatch.way-5 {
   background: #a3e635;
 }
-
-/* ---------- feedback from riders ---------- */
-
 .fb {
   flex-direction: column;
   align-items: stretch;
+  border: 1px solid var(--line);
+  background: var(--card);
 }
 .fb-kind {
   display: flex;
@@ -819,6 +2295,51 @@ label.chk.tick input {
   color: var(--mute);
   font-size: var(--fs-xs);
 }
+.split .map-slot:not(.map-slot-route) {
+  height: 36vh;
+}
+
+/* ---------- Owner access ---------- */
+
+.access-slot:empty {
+  display: none;
+}
+.access-card {
+  max-width: 560px;
+}
+/* the card at the top of another view: the page needs owner access first */
+.access-card.is-away {
+  max-width: none;
+  margin-bottom: var(--sp-5);
+  border-color: var(--gold);
+  box-shadow: inset 4px 0 0 var(--gold);
+}
+.access-card .fine {
+  margin: 0 0 var(--sp-2);
+}
+.access-card form label:first-child {
+  margin-top: var(--sp-2);
+}
+.signed-in {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  color: var(--route);
+  font-weight: 700;
+}
+.signed-in .ic {
+  font-size: 22px;
+}
+.key-held,
+.link-offer {
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line);
+}
+.link-offer .fine {
+  margin: 0 0 var(--sp-3);
+}
 
 /* ---------- a new version is ready: a bar at the bottom until the owner presses Update ---------- */
 
@@ -833,6 +2354,7 @@ label.chk.tick input {
   width: max-content;
   max-width: min(92vw, 460px);
   padding: 10px 10px 10px var(--sp-4);
+  border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--card-2);
   color: var(--ink);
@@ -850,34 +2372,166 @@ label.chk.tick input {
 .update-bar .btn {
   flex: none;
 }
-/* while the bar shows: short messages appear above it, and the last step can scroll clear of it */
+/* while the bar shows: short messages appear above it, and the page can scroll clear of it */
 .has-update {
   --toast-b: calc(var(--safe-b) + 76px);
 }
-.has-update .panel {
-  padding-bottom: calc(110px + var(--safe-b));
+.has-update .main {
+  padding-bottom: calc(120px + var(--safe-b));
 }
 
-/* ---------- wide screens: map on the left, steps on the right ---------- */
+/* ---------- less motion: nothing slides, scans or draws ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.drawer[open],
+  .read-card.is-reading .scanline,
+  .done-tick.is-drawn .tick-ring,
+  .done-tick.is-drawn .tick-mark {
+    animation: none;
+  }
+  .read-card.is-reading .scanline {
+    top: 50%;
+    opacity: 0.8;
+  }
+  .tick-ring,
+  .tick-mark {
+    stroke-dashoffset: 0;
+  }
+  .hero,
+  .shutter-ring {
+    transition: none;
+  }
+}
+
+/* ---------- narrow phones ---------- */
+
+@media (max-width: 399px) {
+  .topbar-brand .brand-tag {
+    display: none;
+  }
+}
+
+@media (max-width: 359px) {
+  :root {
+    --pad: var(--sp-3);
+  }
+  .view-head h1 {
+    font-size: 26px;
+  }
+  .hero {
+    padding: var(--sp-4);
+    gap: var(--sp-3);
+  }
+  .hero-icon {
+    width: 52px;
+    height: 52px;
+    font-size: 26px;
+  }
+  .hero-title {
+    font-size: 20px;
+  }
+  .hero-go {
+    display: none;
+  }
+  .read-card {
+    grid-template-columns: 72px 1fr;
+  }
+}
+
+/* ---------- wide screens: the menu on the left ---------- */
 
 @media (min-width: 900px) {
+  :root {
+    --topbar-h: 0px;
+    --pad: 40px;
+  }
   html {
-    scroll-padding-top: calc(var(--flag-h) + var(--sp-3));
+    scroll-padding-top: calc(var(--flag-h) + var(--sp-4));
   }
-  .mapband {
-    position: fixed;
+  .topbar {
+    display: none;
+  }
+  .shell {
+    display: grid;
+    grid-template-columns: var(--rail-w) minmax(0, 1fr);
+    min-height: calc(100vh - var(--flag-h));
+  }
+  /* the rail runs the full height of the page; what is in it stays in view while the view scrolls */
+  .rail {
+    display: block;
+    border-right: 1px solid var(--line);
+    background: var(--black);
+  }
+  .rail > .rail-inner {
+    position: sticky;
     top: var(--flag-h);
-    left: 0;
-    width: 58vw;
     height: calc(100vh - var(--flag-h));
+    padding: var(--sp-5) var(--sp-3) var(--sp-4);
+    overflow-y: auto;
   }
-  .panel {
-    max-width: none;
-    margin: 0 0 0 58vw;
-    padding-inline: var(--sp-5);
+  .rail .brand {
+    margin-bottom: var(--sp-3);
   }
-  .no-map .panel {
-    max-width: 640px;
-    margin: 0 auto;
+  .main {
+    padding-top: 36px;
+    background: var(--land);
+  }
+  .view-head h1 {
+    font-size: var(--fs-hero);
+  }
+  .hero {
+    min-height: 148px;
+    padding: var(--sp-5) 28px;
+  }
+  .hero-title {
+    font-size: 30px;
+  }
+  /* the route step: the map on the left, the road list on the right */
+  .route-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(420px, 50%);
+    gap: var(--sp-5);
+    align-items: start;
+  }
+  .map-slot-route {
+    top: calc(var(--flag-h) + var(--sp-4));
+    order: 0;
+    height: calc(100vh - var(--flag-h) - var(--sp-4) * 2);
+    margin: 0;
+    border-width: 1px;
+    border-radius: var(--r-lg);
+  }
+  .no-map .route-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* routes, reviews and feedback: the list next to the map (or the open review) */
+  .view:has(.split) {
+    max-width: 1180px;
+  }
+  .split:has(> .map-slot:not([hidden])),
+  .split:has(> .rv-pane:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    align-items: start;
+  }
+  .split > .map-slot:not([hidden]) {
+    position: sticky;
+    top: calc(var(--flag-h) + var(--sp-4));
+    order: 1;
+    height: min(70vh, 640px);
+  }
+  .rv-pane {
+    position: sticky;
+    top: calc(var(--flag-h) + var(--sp-4));
+    max-height: calc(100vh - var(--flag-h) - var(--sp-4) * 2);
+    overflow-y: auto;
+  }
+  .route-cards {
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  }
+  .split:has(> .map-slot:not([hidden])) .route-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .credits {
+    max-width: 1180px;
   }
 }

@@ -26,7 +26,7 @@ test('search a destination, compare routes, and pick another one', async ({ page
   expect(await view(page)).toBe('preview');
   await expect(page.locator('#toName')).toContainText(/Warwick/i);
   await expect(page.locator('#best')).toBeVisible();
-  await expect(page.locator('#tag .est')).toHaveText('ESTIMATED');
+  await expect(page.locator('#sure .est')).toHaveText('ESTIMATED');
   await expect(page.locator('#via')).toContainText('Stand on');
   const alts = page.locator('#alts .alt');
   if ((await alts.count()) > 1) {
@@ -34,6 +34,44 @@ test('search a destination, compare routes, and pick another one', async ({ page
     await expect(page.locator('#alts .alt').nth(1)).toHaveClass(/sel/);
   }
   await expect(page.locator('body')).not.toContainText(TIME_WORDS);
+});
+
+/** The first font a part of the page asks for, its weight, width and colour (pseudo: e.g. '::placeholder'). */
+const lettering = (locator, pseudo = null) =>
+  locator.evaluate((el, p) => {
+    const cs = getComputedStyle(el, p);
+    return [cs.fontFamily.split(',')[0].replace(/"/g, ''), cs.fontWeight, cs.fontStretch, cs.color].join(' ');
+  }, pseudo);
+
+test('"Where to?" is lettered the same on home and in the search box it opens', async ({ page }) => {
+  await openApp(page);
+  const pill = await lettering(page.locator('#pill span'));
+  expect(pill).toMatch(/^Hamba Display /);
+  await page.locator('#pill').click();
+  await expect(page.locator('#q')).toBeFocused();
+  await expect(page.locator('#q')).toHaveAttribute('placeholder', 'Where to?');
+  expect(await lettering(page.locator('#q'), '::placeholder')).toBe(pill);
+  expect(await lettering(page.locator('#q'))).toBe(pill); // and what the rider types
+});
+
+test("the route bubbles, the map's name tags and the map credit are in the app's own faces", async ({ page }) => {
+  await openApp(page);
+  await page.locator('#pill').click();
+  await searchAndPick(page, 'chatsworth centre');
+  await expect(page.locator('.bubble').nth(1)).toBeVisible(); // two ways to go: a bubble each
+  const family = async selector => (await lettering(page.locator(selector).first())).split(' ').slice(0, 2).join(' ');
+  expect(await family('.bubble')).toBe('Hamba Display'); // the route's main words, like a rank sign
+  expect(await family('.bubble small')).toBe('Hamba Text'); // the road it starts from
+  expect(await family('.chip.dest')).toBe('Hamba Text'); // the red destination flag
+  expect(await family('.maplibregl-ctrl-attrib')).toBe('Hamba Text');
+  // big enough to read on a phone
+  for (const selector of ['.bubble', '.bubble small', '.chip.dest', '.maplibregl-ctrl-attrib']) {
+    const size = await page
+      .locator(selector)
+      .first()
+      .evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    expect(size, selector).toBeGreaterThanOrEqual(11);
+  }
 });
 
 test('change what to show first, and swap start and destination', async ({ page }) => {
@@ -111,6 +149,27 @@ test('Go mode: asks before recording, steps through the trip, and ends it', asyn
   await page.locator('#end').click();
   await expect.poll(() => view(page)).toBe('preview');
   await expect(page.locator('body')).not.toContainText(TIME_WORDS);
+});
+
+test('the menu button is at the top left, where the menu opens from; locate stays at the right', async ({ page }) => {
+  await openApp(page);
+  const width = page.viewportSize().width;
+  const menuBox = await page.locator('#menuBtn').boundingBox();
+  const locateBox = await page.locator('#locate').boundingBox();
+  expect(menuBox.x + menuBox.width).toBeLessThan(width / 2);
+  expect(menuBox.y).toBeLessThan(100);
+  expect(locateBox.x).toBeGreaterThan(width / 2);
+  await page.locator('#menuBtn').click();
+  const drawer = await page.locator('#menu').boundingBox();
+  await expect.poll(async () => (await page.locator('#menu').boundingBox()).x).toBe(0); // slid in from the left
+  expect(drawer.width).toBeLessThan(width);
+  // other screens have their own Back button at the top left: the menu button is not there
+  await page.keyboard.press('Escape');
+  await page.locator('#pill').click();
+  await searchAndPick(page, 'warwick');
+  await expect.poll(() => view(page)).toBe('preview');
+  await expect(page.locator('#menuBtn')).toBeHidden();
+  await expect(page.locator('#back')).toBeVisible();
 });
 
 test('About explains how sure each route is and shows the version', async ({ page }) => {

@@ -52,6 +52,16 @@ export { dist };
  * @property {number} [offList] metres on roads not on the list
  * @property {number[]} [onList] 1 for each piece on a listed road
  * @property {string[]} [warnings]
+ * @property {RouteGap[]} [gaps] every stretch on roads not on the list, in order (warnings has the long ones in words)
+ */
+
+/**
+ * A stretch of the drawn line on roads the permit does not list (it joins two listed roads).
+ * @typedef {object} RouteGap
+ * @property {number} m metres
+ * @property {string[]} roads the names of those roads (names that are only a number, map leftovers, left out)
+ * @property {string} after the listed road before it, or 'the start'
+ * @property {string} before the listed road after it, or 'the end'
  */
 
 /* ---------- privacy first: names, ID numbers and phone numbers are removed before anything else ---------- */
@@ -67,8 +77,21 @@ export { dist };
    A label has to look like a label (most need a colon), so a road named after a person, such as Mahatma Gandhi Road
    or Inkosi Albert Luthuli Freeway, is never mistaken for a holder's name. */
 
-/** Labels of personal details on a permit, and the note left in their place. */
-const PERSONAL_LABELS = [
+/** Words right after OPERATOR, OWNER, APPLICANT or NAME (with no colon) that show no person's name follows: a table's
+    other column titles ("OPERATOR TAXI ASSOCIATION", "NAME ASSOCIATION"), an organisation's own name ("TAXI OWNER
+    FORUM", "OWNER OPERATORS ASSOCIATION") or a sentence ("THE OPERATOR SHALL"). */
+const NO_PERSON_NEXT = String.raw`(?:OF|THE|AND|OR|IS|ARE|SHALL|MAY|MUST|WILL|HAS|IN|ON|FOR|TO|AS|AT|BY|WITH|TAXIS?|ASS[O0]C\w*|ASSN|T\.?\s?O\.?\s?A|FORUMS?|COUNCILS?|ALLIANCES?|CO-?OP\w*|UNION|BODY|OPERATORS?|OWNERS?|DRIVERS?|COMMUTERS?|MINIBUS(?:ES)?|BUS(?:ES)?|TRANSPORT|NAMES?|DETAILS|NO|NR|NUMBER|ID|PERMIT|LICEN[CS]E|ROUTES?|REGION|AREA|VEHICLES?|REG(?:ISTRATION)?|TYPE|CODE|ADDRESS|CONTACT|SIGNATURE|MUNICIPALITY|DISTRICT|PROVINCE|DATE|DRIVEN|OPERATED|OWNED|METERED|LONG|LOCAL|TRAINING|SHUTTLE|CABS?|SERVICES?|GROUP)\b`;
+/** Words before NAME that make it the name of a thing, not of a person: "ROAD NAMES", "ROUTE NAME", and the
+    association's own label at the start of a line or a table cell ("TAXI ASSOCIATION NAME UMLAZI TAXI ASSOCIATION";
+    not "UMLAZI TAXI ASSOCIATION NAME S ZULU"). */
+const THING_BEFORE_NAME = String.raw`(?:\b(?:ROADS?|STREETS?|ROUTES?|PLACES?|RANKS?|STOPS?|TOWNS?|AREA|COMPANY|BUSINESS|TRADING)|(?:^|[|:;])\s*(?:TAXI\s+)?(?:ASS[O0]C\w*|ASSN)\.?)`;
+
+/** Labels of personal details on a permit, and the note left in their place. Shared with permit-fields.js, so the
+    checklist's suggestions treat the same labels as personal (copy a pattern before using it: they carry the g flag).
+    Most need a colon; a few need none, because they only ever stand before a person: ISSUED TO, GRANTED TO, LICENSEE,
+    REGISTERED OWNER, HOLDER, and OPERATOR, OWNER, APPLICANT or NAME followed by what can be a name ("OPERATOR S ZULU",
+    not "OPERATOR TAXI ASSOCIATION"). */
+export const PERSONAL_LABELS = [
   {
     says: '[ID removed]',
     label: /\b(?:I\.?\s?D\.?\s*(?:NO|NR|NUMBER)\b\.?|IDENTITY\b|PASSPORT\b|ID\s*[:;])/gi,
@@ -83,9 +106,23 @@ const PERSONAL_LABELS = [
           'INITIALS\\b',
           'FORENAMES?\\b',
           '(?:FULL|FIRST|GIVEN|CHRISTIAN)\\s+NAMES?\\b',
-          'NAMES?\\s+OF\\s+(?:THE\\s+)?(?:HOLDER|OPERATOR|APPLICANT|OWNER)\\b',
-          "(?:OPERATOR|APPLICANT|OWNER)(?:['\u2019]?S)?\\s+NAMES?\\b",
-          '(?:OPERATOR|APPLICANT|OWNER|NAMES?)\\s*[:;]',
+          'NAMES?\\s+OF\\s+(?:THE\\s+)?(?:HOLDER|OPERATOR|APPLICANT|OWNER|LICEN[CS]EE|PROPRIETOR)\\b',
+          "(?:OPERATOR|APPLICANT|OWNER|PROPRIETOR)(?:['\u2019]?S)?\\s+NAMES?\\b",
+          '(?:OPERATOR|APPLICANT|OWNER|PROPRIETOR|NAMES?)\\s*[:;]',
+          // no colon: "ISSUED TO THANDEKA ZULU" (not "GRANTED TO OPERATE"), "LICENSEE", "REGISTERED OWNER"
+          '(?:ISSUED|GRANTED)\\s+TO\\b(?!\\s+(?:OPERATE|CONVEY|CARRY|PROVIDE|RENDER|RUN|USE)\\b)',
+          `LICEN[CS]EE(?:['\u2019]?S)?\\b(?!\\s+${NO_PERSON_NEXT})`,
+          `REGISTERED\\s+OWNER\\b(?!['\u2019]S\\b)(?!\\s+${NO_PERSON_NEXT})`,
+          // other wordings that only stand before a person
+          '(?:IN\\s+(?:THE\\s+)?NAMES?\\s+OF|IN\\s+FAVOU?R\\s+OF|AWARDED\\s+TO)\\b',
+          // no colon, and what follows can be a name: "OPERATOR S ZULU", "NAME THANDEKA ZULU"
+          `(?:OPERATOR|APPLICANT|OWNER|PROPRIETOR)\\s+(?!${NO_PERSON_NEXT})(?=[A-Z])`,
+          `NAMES?(?<!${THING_BEFORE_NAME}\\s+NAMES?)\\s+(?!${NO_PERSON_NEXT})(?=[A-Z])`,
+          // ... with a mark between ("OPERATOR - S ZULU", "| NAME | S ZULU |", "NAME. S ZULU"), or alone at the end of
+          // the line (the name is on the next line)
+          `(?:OPERATOR|APPLICANT|OWNER|PROPRIETOR)(?:\\s+[-\u2013]|\\s*[|(.,])\\s*(?!${NO_PERSON_NEXT})(?=[A-Z])`,
+          `NAMES?(?<!${THING_BEFORE_NAME}\\s+NAMES?)(?:\\s+[-\u2013]|\\s*[|(.,])\\s*(?!${NO_PERSON_NEXT})(?=[A-Z])`,
+          `(?:OPERATOR|APPLICANT|PROPRIETOR|NAMES?(?<!${THING_BEFORE_NAME}\\s+NAMES?))\\s*$`,
         ].join('|') +
         ')',
       'gi',
@@ -188,12 +225,37 @@ export function redact(t) {
 
 const RANK_CODE = /\(([A-Z]{3}\d{4})\)/g;
 const ROAD_CODE = /\b(?:MR|ZM|D|P|N|R|M)\s?\d{1,4}\b/g;
-/** Ways permits write "from A to B", tried in this order. */
+/** Where a place's name ends: VIA (the roads come next), a comma, a semicolon, a bracket (a rank code), the end of
+    the line, or "and return". */
+const PLACE_END = String.raw`(?=\s*(?:\bVIA\b|[,;(\n]|\b(?:AND\s+)?RETURN\b|\bAND\s+BACK\b|\bVICE\s+VERSA\b|$))`;
+/** A colon, a full stop or a dash after a label ("FROM:", "TO -"). */
+const LABEL_MARK = String.raw`\s*[:.\-\u2013]?\s*`;
+/** Ways permits write "from A to B", tried in this order (each start and end must have letters: never a date such as
+    "VALID FROM 2026/01/01 TO 2027/03/31"). */
 const FROM_TO = [
-  /\bFROM\s*\(?ORIGIN\)?\s*:?\s*([\s\S]+?)\s*\bTO\s*:?\s*\(?DESTINATION\)?\s*:?\s*([^\n(]+)/i,
-  /\bFROM\s+([^\n,;:]{3,60}?)\s+TO\s+([^\n,;:(]{3,60})/i,
-  /^\s*(?:ROUTE\s*\d+\s*)?([A-Z][A-Za-z' .]{2,40}?)\s+(?:TO|-|\u2013)\s+([A-Z][A-Za-z' .]{2,40})\s*$/m,
+  // "FROM A TO B", "FROM: A TO: B", "FROM (ORIGIN): A TO (DESTINATION): B", and FROM and TO on lines of their own
+  new RegExp(
+    String.raw`\bFROM\b\s*(?:\(\s*ORIGIN\s*\)|\bORIGIN\b)?${LABEL_MARK}([^\n,;:]{2,80}?)\s*` +
+      String.raw`\bTO\b\s*(?:\(\s*DESTINATION\s*\)|\bDESTINATION\b)?${LABEL_MARK}([^\n,;(]{2,60}?)${PLACE_END}`,
+    'gi',
+  ),
+  // "ORIGIN: A" and "DESTINATION: B", on one line or two (on one line the start ends where DESTINATION begins)
+  new RegExp(
+    String.raw`\bORIGIN\b\s*[:\-\u2013]\s*([^\n,;]{2,80}?)(?:${PLACE_END}[\s\S]*?|\s+)` +
+      String.raw`\bDESTINATION\b\s*[:\-\u2013]\s*([^\n,;(]{2,60}?)${PLACE_END}`,
+    'gi',
+  ),
+  // a line that is only "A TO B" or "A - B"
+  /^\s*(?:ROUTE\s*\d+\s*)?([A-Z][A-Za-z' .]{2,40}?)\s+(?:TO|-|\u2013)\s+([A-Z][A-Za-z' .]{2,40})\s*$/gm,
 ];
+/** A place passed ("VIA WOODHAVEN"), up to the next comma, full stop, semicolon, TO or the end of the line. */
+const VIA_PLACE = /\bVIA\b\s*:?\s*([A-Za-z' .]{3,40}?)(?=[,.;\n]|\bTO\b|$)/gi;
+/** A road, not a place: "VIA KENYON HOWDEN ROAD" lists a road (the road list has it), it is not a place passed. */
+const ROAD_NAME =
+  /\b(?:ROAD|RD|STREET|STR?|AVENUE|AVE?|DRIVE|DRV?|FREEWAY|FWY|HIGHWAY|HWY|LANE|LN|CRESCENT|CRES|WAY|BOULEVARD|BLVD)\.?$/i;
+
+/** A start or end has letters in it (a date or a number is not a place). @param {string | undefined} s */
+const hasPlaceName = s => /[A-Za-z]{3}/.test(String(s || '').replace(RANK_CODE, ''));
 
 /** @param {unknown} s */
 const cleanPlace = s =>
@@ -243,16 +305,15 @@ function parseRoute(label, body) {
   let from = '';
   let to = '';
   for (const re of FROM_TO) {
-    const m = body.match(re);
+    const m = [...body.matchAll(re)].find(hit => hasPlaceName(hit[1]) && hasPlaceName(hit[2]));
     if (m) {
-      from = cleanPlace(m[1]);
+      // "FROM A VIA B TO C": the start is A
+      from = cleanPlace(m[1].replace(/\bVIA\b[\s\S]*$/i, ''));
       to = cleanPlace(m[2]);
       break;
     }
   }
-  const via = [...body.matchAll(/\bVIA\s+([A-Za-z' .]{3,40}?)(?=[,.;\n]|\bTO\b|$)/gi)]
-    .map(m => cleanPlace(m[1]))
-    .filter(Boolean);
+  const via = [...body.matchAll(VIA_PLACE)].map(m => cleanPlace(m[1])).filter(place => place && !ROAD_NAME.test(place));
   const codes = [...new Set((body.toUpperCase().match(ROAD_CODE) || []).map(c => c.replace(/\s/g, '')))];
   const andBack = /\bRETURN\b|\bAND BACK\b|\bVICE VERSA\b/i.test(body);
   return { label, from, to, via, codes, text: body.trim(), andBack };
@@ -352,6 +413,9 @@ const SNAP_GRID = 200; // metres: lookup squares for the nearest junction
 const SNAP_MAX = 1500; // metres
 const MAX_SEARCH = 6e6; // give up after looking at this many (junction, list position) states
 const WARN_OFF_LIST = 400; // metres on unlisted roads before the owner is warned
+/** A road "name" that is only a long number ("122239 Street"): a map-data leftover, never shown to the owner. Short
+    ones ("750 Road") are real road names in some townships, so they stay. */
+const NUMBER_ONLY_NAME = /^\d{5,}(?:\s+[A-Za-z]+)?$/;
 const VIA_MIN = 400; // a road must carry the line this far to be named in "via ..."
 
 /** Words that end a road name. */
@@ -864,7 +928,7 @@ export function roads(data) {
           others.push(run);
         }
         run.m += LEN[step.k];
-        if (name && !run.roads.includes(name)) run.roads.push(name);
+        if (name && !NUMBER_ONLY_NAME.test(name) && !run.roads.includes(name)) run.roads.push(name);
       }
     });
     const table = [...new Set(labels)].sort();
@@ -897,6 +961,7 @@ export function roads(data) {
       offList: Math.round(others.reduce((sum, o) => sum + o.m, 0)),
       onList,
       warnings,
+      gaps: others.map(o => ({ m: Math.round(o.m), roads: o.roads, after: o.after, before: o.before })),
     };
   }
 
@@ -1046,12 +1111,23 @@ export function nearestStop(p, stops, max) {
  */
 
 /**
+ * The three-step permit checklist the owner confirmed (owner page, v0.16), sent with a 'verified' line. The server
+ * never stores `number`: it keeps a keyed fingerprint of it and its last 4 characters (owner-only).
+ * @typedef {object} PermitChecklist
+ * @property {string} number the permit (operating licence) number, as the owner confirmed it
+ * @property {{ province: string, area: string }} region province code (EC FS GP KZN LP MP NC NW WC) and area ('' if none)
+ * @property {string} association the taxi association named on the permit
+ * @property {{ number: true, region: true, association: true }} confirmed the owner ticked each of the three
+ */
+
+/**
  * A route ready to publish (POST /api/lines): a taxi line in the shape of data/network.json lines, plus what it rests
  * on. status 'permit' is the v0.13 kind, kept for routes published without evidence.
  * @typedef {Omit<Line, 'status' | 'permit'> & {
  *   status: 'permit' | 'verified' | 'confirmed',
  *   source?: 'riders',
- *   permit?: { listed: string[], checks?: Record<string, 'pass' | 'warn'>, seen?: true, validUntil?: string },
+ *   permit?: { listed: string[], checks?: Record<string, 'pass' | 'warn'>, seen?: true, validUntil?: string }
+ *     & Partial<PermitChecklist>,
  * }} PublishLine
  */
 

@@ -1,8 +1,12 @@
 /* The Worker's rules, kept apart from Cloudflare code so the tests in tests/web/worker.test.js can run them in Node:
    - what the owner page may publish: only a taxi line's shape and road names, and for a checked permit only the
-     results of the owner's checks and the month it is valid until. Never permit text, holder names, ID numbers or
-     phone numbers (anything that looks like one is cut out of every text field).
-   - the owner key check, and the pauses after too many wrong keys (from one connection, or from everyone). */
+     results of the owner's checks, the month it is valid until, its region and taxi association, and a keyed
+     fingerprint and the last 4 characters of its number (never the number itself). Never permit text, holder names,
+     ID numbers or phone numbers (anything that looks like one is cut out of every text field).
+   - the owner key check, and the pauses after too many wrong keys (from one connection, or from everyone).
+   The permit number and the taxi association are checked with the owner page's own rules (web/js/permit-fields.js),
+   so the page never suggests what the server refuses. */
+import { associationProblem, holdsPersonalNumber } from '../web/js/permit-fields.js';
 
 /** Generous box around Durban south, [west, south, east, north] in degrees: routes must stay inside it. */
 export const AREA = [30.7, -30.2, 31.25, -29.6];
@@ -17,6 +21,9 @@ const MAX_VIA = 8;
 const MAX_REPLACES = 20;
 const MAX_LISTED = 60;
 const MAX_TEXT = 100;
+const MAX_AREA = 40;
+const MAX_ASSOCIATION = 80;
+const MIN_ASSOCIATION = 3;
 
 // Metres per degree at Durban's latitude (about 30 degrees south): close enough for a route's length.
 const METRES_PER_DEGREE_LON = 96500;
@@ -52,6 +59,19 @@ const METRES_PER_DEGREE_LAT = 110540;
  * @property {PermitChecks} [checks]  only on a 'verified' line
  * @property {true} [seen]  the owner saw the permit itself (only on a 'verified' line)
  * @property {string} [validUntil]  'YYYY-MM' the permit is valid until, or '' when it does not say (a 'verified' line)
+ * @property {string} [ref]  a 'verified' line: keyed fingerprint of the permit number (permitRef, 16 hex characters),
+ *   so the owner page can find the route of a permit scanned again. Owner-only: never in GET /api/lines
+ * @property {string} [ending]  a 'verified' line: the last 4 characters of the permit number (letters and digits
+ *   only), for the owner to tell permits apart. Owner-only: never in GET /api/lines
+ * @property {PermitRegion} [region]  a 'verified' line: where the permit is for
+ * @property {string} [association]  a 'verified' line: the taxi association named on the permit (an organisation)
+ */
+
+/**
+ * @typedef {object} PermitRegion
+ * @property {Province} province
+ * @property {string} area  the municipality or area as the permit says it (for example 'eThekwini'), or ''
+ * @typedef {'EC' | 'FS' | 'GP' | 'KZN' | 'LP' | 'MP' | 'NC' | 'NW' | 'WC'} Province
  */
 
 /**
@@ -64,22 +84,80 @@ const METRES_PER_DEGREE_LAT = 110540;
 const CHECK_NAMES = /** @type {const} */ (['document', 'valid', 'route', 'connected']);
 const CHECK_RESULTS = new Set(['pass', 'warn']);
 const MONTH = /^\d{4}-(?:0[1-9]|1[0-2])$/;
+/** South Africa's nine provinces, as the owner page sends them. */
+const PROVINCES = new Set(['EC', 'FS', 'GP', 'KZN', 'LP', 'MP', 'NC', 'NW', 'WC']);
+/** The three steps of the owner page's permit checklist: each must be ticked. */
+const CHECKLIST = /** @type {const} */ (['number', 'region', 'association']);
+
+/**
+ * A permit number as the owner confirmed it, written one way (the owner page does the same): capitals, only letters,
+ * digits, '/', '-', '.' and single spaces. `squeezed` is it without the spaces and marks, so "KZN 123/4" and
+ * "kzn-1234" are the same permit; only its fingerprint (permitRef) and its last 4 characters are ever kept.
+ * @param {unknown} value
+ * @returns {{ squeezed: string } | { error: string }}
+ */
+export function readPermitNumber(value) {
+  const number =
+    typeof value === 'string'
+      ? value
+          .toUpperCase()
+          .replace(/[^A-Z0-9/.\- ]/g, '')
+          .replace(/ +/g, ' ')
+          .trim()
+      : '';
+  if (!number) return { error: 'Type the permit number.' };
+  if (number.length < 3) return { error: 'Check the permit number: it is too short.' };
+  if (number.length > 40) return { error: 'Check the permit number: it is too long.' };
+  if (!/\d/.test(number)) return { error: 'Check the permit number: it has no digits.' };
+  // the whole number is an ID or a phone number (spaces and marks left out), or it holds 13 digits in one piece
+  if (holdsPersonalNumber(number)) return { error: 'Check the permit number: that looks like an ID or phone number.' };
+  return { squeezed: number.replace(/[ /.-]/g, '') };
+}
+
+/**
+ * The region of a permit, cleaned: a province code and the area (may be '').
+ * @param {any} sent  body.permit.region
+ * @returns {{ region: PermitRegion } | { error: string }}
+ */
+function readRegion(sent) {
+  const province = sent && typeof sent === 'object' ? sent.province : undefined;
+  if (typeof province !== 'string' || !PROVINCES.has(province)) return { error: 'Choose the province.' };
+  const area = typeof sent.area === 'string' ? scrub(sent.area, MAX_AREA) : '';
+  return { region: { province: /** @type {Province} */ (province), area } };
+}
 
 /**
  * The permit part of a line the owner sent, cleaned, for its status.
  * @param {any} sent  body.permit
  * @param {'permit' | 'verified'} status
  * @param {number} now
+ * @param {string} ref  the fingerprint of sent.number (checkLine works it out), '' when there is none
  * @returns {{ permit: Permit } | { error: string }}
  */
-function readPermit(sent, status, now) {
+function readPermit(sent, status, now, ref) {
   /** @type {Permit} */
   const permit = {
     listed: scrubList(sent && sent.listed, MAX_LISTED),
     published: new Date(now).toISOString().slice(0, 10),
   };
   if (status === 'permit') return { permit };
-  const checks = sent && sent.checks;
+  // the owner page's three-step checklist: permit number, region, taxi association
+  const number = readPermitNumber(sent && sent.number);
+  if ('error' in number) return number;
+  // the number itself goes no further than this function: only its fingerprint and its last 4 characters are kept
+  if (!/^[0-9a-f]{16}$/.test(ref)) return { error: 'Set the owner key first.' };
+  const place = readRegion(sent.region);
+  if ('error' in place) return place;
+  const association = typeof sent.association === 'string' ? scrub(sent.association, MAX_ASSOCIATION) : '';
+  if (association.length < MIN_ASSOCIATION) return { error: 'Type the taxi association.' };
+  // an organisation's name (Association, Taxi, Forum ...), with nothing a person's in it: it is shown to riders
+  const problem = associationProblem(association);
+  if (problem) return { error: problem };
+  const ticked = sent.confirmed;
+  if (!ticked || typeof ticked !== 'object' || !CHECKLIST.every(step => ticked[step] === true)) {
+    return { error: 'Tick the three permit checks.' };
+  }
+  const checks = sent.checks;
   if (!checks || typeof checks !== 'object' || !CHECK_NAMES.every(name => CHECK_RESULTS.has(checks[name]))) {
     return { error: 'A verified route needs the four permit checks.' };
   }
@@ -95,9 +173,13 @@ function readPermit(sent, status, now) {
   return {
     permit: {
       ...permit,
-      checks: Object.fromEntries(CHECK_NAMES.map(name => [name, checks[name]])),
+      checks: /** @type {PermitChecks} */ (Object.fromEntries(CHECK_NAMES.map(name => [name, checks[name]]))),
       seen: true,
       validUntil,
+      ref,
+      ending: number.squeezed.slice(-4),
+      region: place.region,
+      association,
     },
   };
 }
@@ -220,12 +302,14 @@ function statusOf(body) {
 }
 
 /**
- * Check a route line sent by the owner page and keep only the fields we allow, cleaned.
+ * Check a route line sent by the owner page and keep only the fields we allow, cleaned. A 'verified' line also needs
+ * the fingerprint of its permit number (`ref`), which takes the owner key and WebCrypto: checkLine works it out.
  * @param {any} body  the parsed JSON the owner page sent
  * @param {number} [now]  milliseconds since 1970 (the day published, and whether a permit has expired)
+ * @param {string} [ref]  permitRef of body.permit.number ('verified' lines only)
  * @returns {{ line: PublishedLine, error?: undefined } | { error: string, line?: undefined }}
  */
-export function validateLine(body, now = Date.now()) {
+export function validateLine(body, now = Date.now(), ref = '') {
   if (!body || typeof body !== 'object') return { error: 'Send a route line.' };
   if (!isId(body.id)) return { error: 'The route needs a short id (letters, numbers and dashes).' };
 
@@ -253,7 +337,7 @@ export function validateLine(body, now = Date.now()) {
   if (status === 'confirmed') {
     if (body.permit != null) return { error: 'A route riders confirmed is published without a permit.' };
   } else {
-    const read = readPermit(body.permit, status, now);
+    const read = readPermit(body.permit, status, now, ref);
     if ('error' in read) return read;
     permit = read.permit;
   }
@@ -277,6 +361,53 @@ export function validateLine(body, now = Date.now()) {
   };
   if (permit) line.permit = permit;
   return { line };
+}
+
+/**
+ * POST /api/lines: validateLine, with the fingerprint of a verified permit's number worked out first.
+ * @param {any} body  the parsed JSON the owner page sent
+ * @param {string | undefined} secret  env.OWNER_KEY
+ * @param {number} [now]
+ * @returns {Promise<{ line: PublishedLine, error?: undefined } | { error: string, status: 400 | 503, line?: undefined }>}
+ */
+export async function checkLine(body, secret, now = Date.now()) {
+  let ref = '';
+  if (body && typeof body === 'object' && statusOf(body) === 'verified') {
+    if (!isKeySet(secret)) return { error: 'Set the owner key first.', status: 503 };
+    const number = readPermitNumber(body.permit && body.permit.number);
+    if ('squeezed' in number) ref = await permitRef(secret, number.squeezed);
+  }
+  const checked = validateLine(body, now, ref);
+  return checked.line ? { line: checked.line } : { error: checked.error, status: 400 };
+}
+
+/**
+ * A published line as riders get it (GET /api/lines): without the permit number's fingerprint and last 4
+ * characters, which only the owner sees.
+ * @param {PublishedLine} line
+ * @returns {PublishedLine}
+ */
+export function publicLine(line) {
+  if (!line.permit || !('ref' in line.permit || 'ending' in line.permit)) return line;
+  const permit = { ...line.permit };
+  delete permit.ref;
+  delete permit.ending;
+  return { ...line, permit };
+}
+
+/**
+ * The line as kept when it takes the place of published lines (`old`, which are taken down in the same step): their
+ * ids leave its `replaces`, and the estimated lines they stood in for stay replaced, so riders never get one of those
+ * back alongside it.
+ * @param {PublishedLine} line
+ * @param {PublishedLine[]} old
+ * @returns {PublishedLine}
+ */
+export function takingOver(line, old) {
+  const gone = new Set(old.map(o => o.id));
+  const kept = [...line.replaces, ...old.flatMap(o => (Array.isArray(o.replaces) ? o.replaces : []))];
+  const replaces = [...new Set(kept)].filter(id => id !== line.id && !gone.has(id)).slice(0, MAX_REPLACES);
+  return { ...line, replaces };
 }
 
 /** The owner key must be at least this long before publishing switches on. */
@@ -309,6 +440,22 @@ async function keyedHash(secret, purpose, message) {
     ['sign'],
   );
   return toHex(await crypto.subtle.sign('HMAC', key, encoder.encode(message)));
+}
+
+/**
+ * The fingerprint of a permit number, kept in place of the number: the first 16 hex characters of
+ * HMAC-SHA-256(key: the owner key, message: 'permit-number:' + the squeezed number). The same permit always gives the
+ * same fingerprint, so a permit scanned again finds its route (POST /api/owner/permit-match); without the owner key
+ * nobody can make one or turn it back into the number. Changing OWNER_KEY changes every fingerprint.
+ * @param {string} secret  env.OWNER_KEY
+ * @param {string} squeezed  readPermitNumber(...).squeezed
+ * @returns {Promise<string>} 16 hex characters
+ */
+export async function permitRef(secret, squeezed) {
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, [
+    'sign',
+  ]);
+  return toHex(await crypto.subtle.sign('HMAC', key, encoder.encode(`permit-number:${squeezed}`))).slice(0, 16);
 }
 
 /**

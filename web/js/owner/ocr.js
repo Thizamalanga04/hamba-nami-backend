@@ -1,7 +1,19 @@
 /* Reading a permit photo on this phone, with Tesseract (vendored in web/vendor/tesseract, about 7 MB, fetched only
    when the owner picks a photo). Like a scanner that lives in the phone: the photo never leaves it, and the text
-   is cleaned (holder names, ID and phone numbers removed) before anything else on the page sees it. */
+   is cleaned (holder names, ID and phone numbers removed) before anything else on the page sees it. The three things
+   the owner checks (permit number, region, taxi association: permit-fields.js) are read from the words first, before
+   the cleaning would black out a long permit number; they stay in the page's memory only. */
 import { redact } from '../permit.js';
+import { findRegion, readPermitFields } from '../permit-fields.js';
+
+/** @typedef {import('../permit-fields.js').PermitFields} PermitFields */
+
+/**
+ * What a permit photo said: its words, cleaned, and the checklist's suggestions read from its words before they were
+ * cleaned (regionHow: the region was under a label such as PROVINCE:, 'label'; guessed from a place on the route,
+ * 'place'; or not found, 'none').
+ * @typedef {{ text: string, fields: PermitFields, regionHow: 'label' | 'place' | 'none' }} PhotoReading
+ */
 
 const VENDOR = 'vendor/tesseract/';
 /** Tesseract engine mode 1: the neural-network reader only (the files we ship are for that mode). */
@@ -162,7 +174,8 @@ function watchWorkers(started, start) {
  * Read the words in a permit photo, on this phone.
  * @param {File} file
  * @param {(progress: number) => void} onProgress called with 0 to 1 while the words are being read
- * @returns {Promise<string>} the text, with names, ID numbers and phone numbers already removed
+ * @returns {Promise<PhotoReading>} text: with names, ID numbers and phone numbers already removed; fields: the
+ *   checklist's suggestions, read from the words before they were removed
  */
 export async function readPermitPhoto(file, onProgress) {
   await loadTesseract();
@@ -179,7 +192,10 @@ export async function readPermitPhoto(file, onProgress) {
   });
   try {
     const { data } = await reader.recognize(await prepareImage(file));
-    return redact(data.text || '').trim();
+    const raw = String(data.text || '');
+    const fields = readPermitFields(raw);
+    const region = findRegion(raw);
+    return { text: redact(raw).trim(), fields, regionHow: region.how ?? (region.found ? 'label' : 'none') };
   } finally {
     reader.terminate();
   }

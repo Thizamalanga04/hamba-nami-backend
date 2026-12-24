@@ -157,19 +157,36 @@ function renderChrome() {
 }
 
 /**
- * Sizes that buttons over the map follow (style.css): --sheet-h, the height of the panel (buttons sit above it), and
- * --instr-end, where the Go-mode instruction card ends (buttons sit below it, however many lines it has).
+ * Sizes that buttons over the map follow (style.css): --sheet-h, the height of the panel (buttons sit above it),
+ * --instr-end, where the Go-mode instruction card ends, and --top-end, where the route preview's header ends (buttons
+ * sit below them, however many lines they have).
  */
 function watchSheet() {
   const root = document.documentElement.style;
   const set = () => {
-    root.setProperty('--sheet-h', `${sheetHeight()}px`);
-    root.setProperty('--instr-end', `${Math.round($('instr').getBoundingClientRect().bottom)}px`);
+    const sizes = {
+      '--sheet-h': `${sheetHeight()}px`,
+      '--instr-end': `${Math.round($('instr').getBoundingClientRect().bottom)}px`,
+      '--top-end': `${Math.round($('top').getBoundingClientRect().bottom)}px`,
+    };
+    let moved = false;
+    for (const [name, value] of Object.entries(sizes)) {
+      if (root.getPropertyValue(name) === value) continue;
+      root.setProperty(name, value);
+      moved = true;
+    }
+    // the map credit and the round buttons moved with them: the map's labels are placed again, clear of them
+    if (moved) invalidate();
   };
-  const watcher = new ResizeObserver(set);
+  // (measured just before the next frame, not while the watcher reports: what these sizes move, such as the panel
+  // under a taller header, would otherwise be reported again in the same frame)
+  const watcher = new ResizeObserver(() => requestAnimationFrame(set));
   watcher.observe($('sheet'));
   watcher.observe($('instr'));
+  watcher.observe($('top'));
   addEventListener('resize', set);
+  // a label measured before its letters arrived has the wrong size: place them again once they have
+  if (document.fonts) document.fonts.addEventListener('loadingdone', () => invalidate());
 }
 
 /* ---------- data ---------- */
@@ -251,8 +268,8 @@ step('taps', () => {
   watchSheet();
 });
 step('screens', () => {
+  onRender(renderChrome); // first: the round buttons it shows or hides are what the map's labels keep clear of
   onRender(drawOverlays);
-  onRender(renderChrome);
   startNav();
 });
 step('map', () => {

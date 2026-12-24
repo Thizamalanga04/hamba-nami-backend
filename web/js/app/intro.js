@@ -18,8 +18,16 @@ import { S, storage } from './state.js';
 /** @typedef {'hello' | 'login' | 'access'} Step */
 /** @typedef {import('../shared/html.js').SafeHTML} SafeHTML */
 
-/** The hello step's buttons appear after the name has risen into place (at once with reduced motion). */
-const REVEAL_MS = 1200;
+/** The app's name in a heading: a no-break space keeps "Hamba nami" on one line. */
+const NAME = 'Hamba\u00a0nami';
+
+/**
+ * The hello step's buttons appear a moment after the name has risen into place: when its rise has ended, however late
+ * a busy phone started it (at once with reduced motion).
+ */
+const REVEAL_PAUSE_MS = 500;
+/** A safety net: if the rise never says it has ended, the buttons still come this long after the step is drawn. */
+const REVEAL_LATEST_MS = 2500;
 
 /** Page parts that stay reachable while the intro shows: messages, and dialogs (they open above everything). */
 const STAYS_REACHABLE = new Set(['intro', 'toast', 'sr-polite', 'sr-alert']);
@@ -43,18 +51,20 @@ export const introShowing = () => document.documentElement.classList.contains('i
 function helloButtons() {
   if (S.me) {
     return html`<p class="intro-who">${icon('user')}<span>Logged in as <b>${S.me.name}</b></span></p>
-      <button type="button" id="intro-main" class="btn ink" data-action="intro-next">Continue</button>`;
+      <button type="button" id="intro-main" class="btn ink" data-action="intro-next">${icon('go')}Continue</button>`;
   }
   return html`<button type="button" id="intro-main" class="btn ink" data-action="intro-login">
       ${icon('key')}Log in</button
-    ><button type="button" id="intro-guest" class="btn outline" data-action="intro-guest">Continue as guest</button>`;
+    ><button type="button" id="intro-guest" class="btn outline" data-action="intro-guest">
+      ${icon('user')}Continue as guest
+    </button>`;
 }
 
 const helloStep = () =>
   html`<div class="intro-hello">
     <div class="intro-mark">
       <span class="intro-taxi">${icon('taxi')}</span>
-      <h1 id="intro-title" class="intro-word" tabindex="-1">Hamba nami</h1>
+      <h1 id="intro-title" class="intro-word" tabindex="-1"><span>Hamba</span> <span>nami</span></h1>
       <p class="intro-line">Find your taxi without asking anyone.</p>
     </div>
     <div id="intro-act" class="intro-act" ${revealed ? nothing : html`hidden`}>${helloButtons()}</div>
@@ -73,7 +83,7 @@ const loginStep = () =>
     <h1 id="intro-title" tabindex="-1">Log in or create an account</h1>
     ${loginPanel('intro', 2)}
     <button type="button" id="intro-guest" class="btn outline intro-wide" data-action="intro-guest">
-      Continue as guest
+      ${icon('user')}Continue as guest
     </button>
   </div>`;
 
@@ -175,7 +185,7 @@ const accessStep = () =>
   html`<div class="intro-page">
     ${backBar()}
     ${S.me ? html`<p class="intro-who">${icon('user')}<span>Logged in as <b>${S.me.name}</b></span></p>` : nothing}
-    <h1 id="intro-title" tabindex="-1">Let Hamba nami help you</h1>
+    <h1 id="intro-title" tabindex="-1">Let ${NAME} help you</h1>
     <p class="intro-lead">Nothing is asked until you tap. You can change ride recording and backup later in the menu.</p>
     <ul class="perms">
       ${row(
@@ -205,7 +215,9 @@ const accessStep = () =>
           : nothing
       }
     </ul>
-    <button type="button" id="intro-start" class="btn ink intro-wide" data-action="intro-start">Start</button>
+    <button type="button" id="intro-start" class="btn ink intro-wide" data-action="intro-start">
+      ${icon('go')}Start
+    </button>
   </div>`;
 
 /** @type {Record<Step, () => SafeHTML>} */
@@ -218,18 +230,45 @@ const tell = words => {
   $('intro-msg').textContent = words;
 };
 
+/** Show the hello step's buttons. */
+function reveal() {
+  clearTimeout(revealTimer);
+  revealed = true;
+  const act = document.getElementById('intro-act');
+  if (act) act.hidden = false;
+}
+
+/**
+ * Show the hello step's buttons once the name has risen into place. The rise starts with the first frame drawn, which
+ * on a busy phone can be well after this code ran: so wait for its end, not a fixed time.
+ */
+function revealAfterRise() {
+  const mark = $('intro-step').querySelector('.intro-mark');
+  if (!(mark instanceof HTMLElement)) return reveal();
+  const soon = () => {
+    clearTimeout(revealTimer);
+    revealTimer = setTimeout(reveal, REVEAL_PAUSE_MS);
+  };
+  /** @param {Event} e */
+  const ended = e => {
+    if (e.target === mark) soon();
+  };
+  mark.addEventListener('animationend', ended);
+  mark.addEventListener('animationcancel', ended);
+  revealTimer = setTimeout(() => {
+    // still rising (it started very late): its end is still to come, and brings the buttons
+    if (mark.isConnected && mark.getAnimations().some(a => a.playState === 'running')) return;
+    soon();
+  }, REVEAL_LATEST_MS);
+}
+
 /** @param {Step} next */
 function show(next) {
   step = next;
   clearTimeout(revealTimer);
-  if (next === 'hello' && !revealed) {
-    revealTimer = setTimeout(() => {
-      revealed = true;
-      const act = document.getElementById('intro-act');
-      if (act) act.hidden = false;
-    }, REVEAL_MS);
-  }
   setHTML($('intro-step'), STEPS[next]());
+  if (next === 'hello' && !revealed) revealAfterRise();
+  $('intro').scrollTop = 0; // each step opens at its top (the last one may have been scrolled down to its buttons)
   tell('');
   $('intro-title').focus({ preventScroll: true });
 }

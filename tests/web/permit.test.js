@@ -341,3 +341,183 @@ test('a published route says what it rests on: a checked permit, or a way riders
   assert.ok(!('permit' in riders), 'a riders’ way carries nothing of a permit');
   assert.deepStrictEqual(riders.replaces, ['montclair-cbd']);
 });
+
+test('start and end are read from the ways permits write them: colons, VIA after the end, ORIGIN and DESTINATION', () => {
+  const ends = text => {
+    const [route] = parse(text).routes;
+    return { from: route.from, to: route.to, via: route.via };
+  };
+  // colons after FROM and TO used to leave both boxes empty
+  assert.deepStrictEqual(ends('FROM: WOODLANDS TAXI RANK TO: DURBAN CBD RANK'), {
+    from: 'WOODLANDS TAXI RANK',
+    to: 'DURBAN CBD RANK',
+    via: [],
+  });
+  // the end stops at VIA (the roads come next), and a road after VIA is not a place passed
+  assert.deepStrictEqual(ends('FROM WOODLANDS TAXI RANK TO DURBAN CBD RANK VIA KENYON HOWDEN ROAD, SOUTH COAST ROAD'), {
+    from: 'WOODLANDS TAXI RANK',
+    to: 'DURBAN CBD RANK',
+    via: [],
+  });
+  assert.deepStrictEqual(ends('FROM: MONTCLAIR RANK TO: DURBAN CBD RANK VIA: WOODHAVEN, KENYON HOWDEN RD'), {
+    from: 'MONTCLAIR RANK',
+    to: 'DURBAN CBD RANK',
+    via: ['WOODHAVEN'],
+  });
+  // the end stops at a comma, a semicolon, "and return" and the end of the line
+  assert.strictEqual(ends('From Woodlands Taxi Rank to Durban CBD Rank; via Kenyon Howden Road').to, 'Durban CBD Rank');
+  assert.strictEqual(ends('FROM WOODLANDS RANK TO CLAIRWOOD RANK, KENYON HOWDEN RD').to, 'CLAIRWOOD RANK');
+  assert.strictEqual(ends('FROM YELLOWWOOD PARK RANK TO MONTCLAIR RANK AND RETURN').to, 'MONTCLAIR RANK');
+  // FROM and TO on lines of their own, and ORIGIN: / DESTINATION: lines
+  assert.deepStrictEqual(ends('FROM:\nWOODLANDS TAXI RANK\nTO:\nDURBAN CBD RANK').from, 'WOODLANDS TAXI RANK');
+  assert.deepStrictEqual(ends('FROM: WOODLANDS TAXI RANK\nTO: DURBAN CBD RANK'), {
+    from: 'WOODLANDS TAXI RANK',
+    to: 'DURBAN CBD RANK',
+    via: [],
+  });
+  assert.deepStrictEqual(
+    ends('ORIGIN: WOODLANDS TAXI RANK\nDESTINATION: DURBAN CBD RANK (KPX0052)\nVIA: SOUTH COAST RD'),
+    {
+      from: 'WOODLANDS TAXI RANK',
+      to: 'DURBAN CBD RANK',
+      via: [],
+    },
+  );
+  // ORIGIN and DESTINATION on one line: the start ends where DESTINATION begins
+  assert.deepStrictEqual(ends('ORIGIN: WOODLANDS TAXI RANK DESTINATION: DURBAN CBD RANK'), {
+    from: 'WOODLANDS TAXI RANK',
+    to: 'DURBAN CBD RANK',
+    via: [],
+  });
+  assert.deepStrictEqual(ends('ORIGIN - MONTCLAIR RANK  DESTINATION - CLAIRWOOD RANK VIA KENYON HOWDEN RD'), {
+    from: 'MONTCLAIR RANK',
+    to: 'CLAIRWOOD RANK',
+    via: [],
+  });
+  // a validity date is never a start or an end
+  assert.deepStrictEqual(ends('VALID FROM 2026/01/01 TO 2027/03/31\nFROM WOODLANDS RANK TO CLAIRWOOD RANK'), {
+    from: 'WOODLANDS RANK',
+    to: 'CLAIRWOOD RANK',
+    via: [],
+  });
+  // the wordings that worked before still do
+  assert.deepStrictEqual(ends('FROM (ORIGIN): MONTCLAIR TAXI RANK TO (DESTINATION): DURBAN CBD RANK (KPX0052)'), {
+    from: 'MONTCLAIR TAXI RANK',
+    to: 'DURBAN CBD RANK',
+    via: [],
+  });
+  assert.deepStrictEqual(ends('MONTCLAIR - DURBAN CBD'), { from: 'MONTCLAIR', to: 'DURBAN CBD', via: [] });
+  assert.strictEqual(ends('FROM WOODLANDS TO TOTI RANK').to, 'TOTI RANK');
+});
+
+test('the stretches on roads the permit does not list are given one by one, without map-data number names', () => {
+  // only two of the roads listed: the line needs others to join them up
+  const items = ['Kenyon Howden Road', 'Inkosi Albert Luthuli Freeway'].map(R.lookup);
+  const r = R.route(stop('montclair'), stop('cbd'), items);
+  assert.ok(r.ok, r.error);
+  assert.ok(r.gaps.length > 0);
+  const total = r.gaps.reduce((sum, gap) => sum + gap.m, 0);
+  assert.ok(Math.abs(total - r.offList) <= r.gaps.length, `${total} m in the gaps, ${r.offList} m off the list`);
+  for (const gap of r.gaps) {
+    assert.ok(gap.after && gap.before, JSON.stringify(gap));
+    for (const name of gap.roads) assert.doesNotMatch(name, /^\d{5,}\b/, `a map-data number was named: ${name}`);
+  }
+  // the long ones are also in words, as before
+  assert.strictEqual(r.warnings.length, r.gaps.filter(gap => gap.m >= 400).length);
+  // nothing of it is published
+  const line = toLine(r, { fromName: 'Montclair', toName: 'Durban CBD' });
+  assert.ok(!('gaps' in line) && !('warnings' in line));
+});
+
+test('names after ISSUED TO, LICENSEE, GRANTED TO, and OPERATOR or NAME with no colon are removed', () => {
+  const cases = {
+    'ISSUED TO: THANDEKA ZULU ID 9001015800085': ['THANDEKA', 'ZULU', '9001015800085'],
+    'Issued to Thandeka Zulu': ['Thandeka', 'Zulu'],
+    'LICENSEE: THANDEKA ZULU': ['THANDEKA'],
+    'LICENCEE THANDEKA ZULU': ['THANDEKA'],
+    'LICENSE HOLDER: THANDEKA ZULU': ['THANDEKA'],
+    'LICENCE HOLDER THANDEKA ZULU': ['THANDEKA'],
+    'GRANTED TO: THANDEKA ZULU': ['THANDEKA'],
+    'OPERATOR THANDEKA ZULU': ['THANDEKA'],
+    'Operator S. Zulu': ['Zulu'],
+    'APPLICANT THANDEKA ZULU': ['THANDEKA'],
+    'NAME THANDEKA ZULU': ['THANDEKA'],
+    'NAMES T ZULU': ['ZULU'],
+    'REGISTERED OWNER THANDEKA ZULU': ['THANDEKA'],
+    'PERMIT HOLDER THANDEKA ZULU': ['THANDEKA'],
+    'NAME OF LICENSEE: THANDEKA ZULU': ['THANDEKA'],
+    // the label alone on its line: the name on the next line goes too
+    'ISSUED TO\nTHANDEKA ZULU': ['THANDEKA'],
+    'LICENSEE\nTHANDEKA ZULU': ['THANDEKA'],
+    'REGISTERED OWNER\nTHANDEKA ZULU': ['THANDEKA'],
+  };
+  for (const [text, secrets] of Object.entries(cases)) {
+    const cleaned = redact(text);
+    for (const secret of secrets) assert.ok(!cleaned.includes(secret), `${secret} leaked from "${text}": ${cleaned}`);
+  }
+  // a name and the route on one line: the route stays
+  assert.strictEqual(redact('OPERATOR S ZULU ROUTE: KENYON HOWDEN RD'), '[name removed] ROUTE: KENYON HOWDEN RD');
+  // what is not a person's name stays as it is: the association, its labels, table headers, numbers, the route
+  const kept = [
+    'NAME OF ASSOCIATION: UMLAZI TAXI ASSOCIATION',
+    'ASSOCIATION NAME UMLAZI TAXI ASSOCIATION',
+    'TAXI ASSOCIATION',
+    'UMLAZI TAXI OPERATOR ASSOCIATION',
+    'OWNER OPERATORS ASSOCIATION',
+    'OPERATING LICENCE NO: KZN 4821',
+    'OPERATOR TAXI ASSOCIATION',
+    'OPERATOR  ASSOCIATION  AREA',
+    'PERMIT NO OPERATOR ASSOCIATION',
+    'NAME ASSOCIATION',
+    'NAME TAXI ASSOCIATION',
+    'ROAD NAMES: SOLOMON MAHLANGU DR, ANTON LEMBEDE STREET',
+    'ROAD NAMES SOLOMON MAHLANGU DR',
+    'ROUTE NAME: MONTCLAIR - DURBAN',
+    'FROM (ORIGIN): MONTCLAIR TAXI RANK TO (DESTINATION): DURBAN CBD RANK',
+    'ORIGIN: UMLAZI   DESTINATION: DURBAN',
+    'VIA KENYON HOWDEN RD, SOUTH COAST RD',
+    'ROUTE 1',
+    'THE OPERATOR SHALL KEEP THIS PERMIT IN THE VEHICLE',
+    'AUTHORITY IS GRANTED TO OPERATE ON THE ROUTE FROM UMLAZI TO DURBAN',
+    'VALID FROM 2026/01/01 TO 2027/03/31',
+  ];
+  for (const text of kept) assert.strictEqual(redact(text), text);
+  // the routes of a permit with the new labels on it are read as before
+  const permit = 'ISSUED TO: THANDEKA ZULU\nROUTE 1\nFROM MONTCLAIR RANK TO DURBAN CBD RANK VIA WOODHAVEN';
+  const { text, routes } = parse(permit);
+  assert.doesNotMatch(text, /THANDEKA|ZULU/);
+  assert.match(routes[0].from, /^MONTCLAIR/);
+  assert.match(routes[0].to, /^DURBAN CBD/);
+  assert.deepStrictEqual(routes[0].via, ['WOODHAVEN']);
+});
+
+test('redact(): names after a mark, a label alone on its line, or other wordings go; association names stay', () => {
+  const gone = [
+    'OPERATOR - THANDEKA ZULU',
+    'NAME | THANDEKA ZULU',
+    '| NAME | THANDEKA ZULU |',
+    'NAME. THANDEKA ZULU',
+    'NAME, THANDEKA ZULU',
+    'OPERATOR (THANDEKA ZULU)',
+    'OPERATOR\nTHANDEKA ZULU',
+    'NAME\nTHANDEKA ZULU',
+    'ISSUED IN THE NAME OF THANDEKA ZULU',
+    'IN FAVOUR OF THANDEKA ZULU',
+    'AWARDED TO THANDEKA ZULU',
+  ];
+  for (const text of gone) assert.doesNotMatch(redact(text), /THANDEKA|ZULU/, text);
+  const kept = [
+    'OWNER DRIVEN TAXI ASSOCIATION',
+    'DURBAN OWNER OPERATED TAXI ASSOCIATION',
+    'OPERATOR METERED TAXI ASSOCIATION',
+    'OWNER LONG DISTANCE TAXI ASSOCIATION',
+    'OWNER LOCAL TAXI ASSOCIATION',
+    'TAXI OPERATOR TRAINING FORUM',
+    'REGISTERED OWNER TAXI ASSOCIATION',
+    'LICENSEE TAXI ASSOCIATION',
+    '| NAME | ASSOCIATION |',
+    'ROUTE NAME: UMLAZI - DURBAN',
+    'FROM UMLAZI TO DURBAN CBD VIA SOUTH COAST ROAD',
+  ];
+  for (const text of kept) assert.strictEqual(redact(text), text, text);
+});

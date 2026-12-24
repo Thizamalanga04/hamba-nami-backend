@@ -45,13 +45,12 @@ function renderBest(/** @type {Option} */ o) {
   $('total-unit').textContent = o.walkOnly ? 'Walk there' : r.length === 1 ? 'taxi' : 'taxis';
   $('count').textContent = o.walkOnly ? '' : changesText(o);
   setHTML($('via'), viaHTML(o));
-  // how sure the route is: as sure as its least sure taxi (a CHECK warning wins), always said (owner rule)
+  // How sure the route is: as sure as its least sure taxi (a CHECK warning wins), always said (owner rule). It sits on
+  // the first line, beside "1 taxi", so it shows on every screen without scrolling, above Save, Share and Go now.
   const sure = routeStatus(o);
-  setHTML(
-    $('tag'),
-    html`${S.sel === 0 ? html`<span class="best">Best</span> ${PREFERENCES[S.pref]}` : nothing}
-    ${sure ? statusBadge(sure) : nothing}`,
-  );
+  setHTML($('sure'), sure ? statusBadge(sure) : nothing);
+  $('tag').hidden = S.sel !== 0;
+  setHTML($('tag'), S.sel === 0 ? html`<span class="best">Best</span> ${PREFERENCES[S.pref]}` : nothing);
   setHTML($('strip'), strip(o));
   const notes = [];
   if (r[0] && r[0].lines && r[0].lines.length > 1) notes.push(`${r[0].lines.length} taxi lines pass where you stand`);
@@ -72,16 +71,21 @@ function renderAlternatives() {
   // the keyboard focus (and a screen reader stays where it was).
   setHTML(
     box,
-    html`<h2 class="cap">Ways to go</h2>
+    html`<h2 class="cap eyebrow">Ways to go</h2>
       ${S.opts.map((x, i) => {
         const rr = rides(x);
         const sure = routeStatus(x);
         // where you stand tells two ways apart that go toward the same place
         const stand = rr[0] && rr[0].boardRoad ? `Stand on ${rr[0].boardRoad} · ` : '';
+        // "Toward Chatsworth Centre · via Glen Road": the roads it goes via tell the ways apart, so a part that does
+        // not fit moves to the next line whole, never cut short
+        const parts = summary(x).split(' · ');
         return html`<button type="button" class="alt" data-action="select" data-i="${i}" aria-pressed="false">
           <span class="t">${x.walkOnly ? 'Walk' : html`${rr.length}<small>${rr.length === 1 ? 'taxi' : 'taxis'}</small>`}</span>
           <span class="d">
-            <span class="v">${summary(x)}</span>
+            <span class="v"
+              ><span class="parts">${parts.map(part => html`<span>${part}</span>`)}</span></span
+            >
             <span class="g"
               >${i === 0 ? html`<span class="best">Best</span> ` : nothing}${stand}${changesText(x)}${
                 sure ? html` ${statusBadge(sure)}` : nothing

@@ -114,3 +114,35 @@ test('map markers are hidden from screen readers (the panel says the same in wor
   );
   expect(exposed).toEqual([]);
 });
+
+// ---------- the owner page (owner.spec.js checks it with owner access; this is what anyone opening it sees) ----------
+
+for (const width of [320, 390, 1280]) {
+  test(`owner page at ${width}px: WCAG 2.2 AA, nothing wider than the screen, the menu on the left`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: width < 900 ? 740 : 800 });
+    // no owner access: the page is locked, and the owner-key card comes first in each view
+    await page.route('**/api/**', route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/api/me') return route.fulfill({ json: { me: null } });
+      if (path === '/api/lines') return route.fulfill({ json: { lines: [], reviews: {} } });
+      return route.fulfill({ status: 401, json: { error: 'That owner key is not right.' } });
+    });
+    for (const where of ['overview', 'scan', 'routes', 'reviews', 'feedback', 'access']) {
+      await page.goto(`owner#${where}`);
+      await expect(page.locator(`#v-${where}`)).toBeVisible();
+      await expect(page.locator('#accessCard')).toBeVisible();
+      expect(await axe(page), where).toEqual([]);
+      expect(await sideways(page), where).toEqual([]);
+    }
+    const menu = width < 900 ? page.locator('#menuBtn') : page.locator('#rail');
+    await expect(menu).toBeVisible();
+    expect((await menu.boundingBox()).x).toBeLessThan(24);
+    if (width < 900) {
+      await menu.click();
+      await expect(page.locator('#drawer')).toBeVisible();
+      expect(await axe(page), 'menu').toEqual([]);
+    }
+  });
+}

@@ -67,6 +67,12 @@ export const DISTANCE = Object.freeze({
   maxHalo: 400,
 });
 
+/** How the map shows a whole trip (camera.js fitTo; mapview.js places the route bubbles for the same view). */
+export const CAMERA = Object.freeze({
+  /** never closer than this zoom when it frames a trip, however short */
+  fitMaxZoom: 16,
+});
+
 /** Ride recordings (only with the rider's yes, only the taxi part, kept on the phone until they send it). */
 export const RECORDING = Object.freeze({
   /** cut this much off the start and the end, so nobody's home or work shows */

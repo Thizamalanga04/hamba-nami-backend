@@ -58,6 +58,19 @@ const publishedLine = (extra = {}) => ({
   ...extra,
 });
 
+/** The permit of a checked ('verified') route, with the owner page's three-step checklist. */
+const checkedPermit = (extra = {}) => ({
+  listed: ['Kenyon Howden Road'],
+  checks: { document: 'pass', valid: 'pass', route: 'warn', connected: 'pass' },
+  seen: true,
+  validUntil: '2027-06',
+  number: 'LB 0457/2019-KZN',
+  region: { province: 'KZN', area: 'eThekwini' },
+  association: 'Durban South Taxi Association',
+  confirmed: { number: true, region: true, association: true },
+  ...extra,
+});
+
 /* ---------- accounts and sessions ---------- */
 
 test('accounts: a nickname and a passkey only; 10 new accounts an hour per connection; at most 50 000', async () => {
@@ -607,21 +620,24 @@ test('owner: the key as before, or the owner account once the key linked it', as
   assert.equal((await rider.send('GET', '/api/owner/reviews')).status, 403);
 
   // publishing a checked permit route with the account
-  const verified = publishedLine({
-    status: 'verified',
-    permit: {
-      listed: ['Kenyon Howden Road'],
-      checks: { document: 'pass', valid: 'pass', route: 'warn', connected: 'pass' },
-      seen: true,
-      validUntil: '2027-06',
-    },
-  });
+  const verified = publishedLine({ status: 'verified', permit: checkedPermit() });
   assert.equal((await owner.send('POST', '/api/lines', { body: verified, origin: null })).status, 403);
   const published = await owner.send('POST', '/api/lines', { body: verified });
-  assert.deepEqual(published.body, { ok: true, id: 'permit-montclair-to-cbd', length_m: 2442 });
+  assert.deepEqual(published.body, { ok: true, id: 'permit-montclair-to-cbd', length_m: 2442, replaced: [] });
   const [line] = (await world.send('GET', '/api/lines')).body.lines;
-  assert.deepEqual([line.status, line.source, line.permit.validUntil], ['verified', 'permit', '2027-06']);
+  assert.deepEqual(
+    [line.status, line.source, line.permit.validUntil, line.permit.region, line.permit.association],
+    ['verified', 'permit', '2027-06', { province: 'KZN', area: 'eThekwini' }, 'Durban South Taxi Association'],
+  );
   assert.equal((await rider.send('POST', '/api/lines', { body: verified })).status, 403);
+  // the owner's account finds the route by its permit number, and sees the owner-only parts of the permit
+  const match = await owner.send('POST', '/api/owner/permit-match', { body: { number: 'lb-0457 2019/kzn' } });
+  assert.deepEqual(match.body, {
+    lines: [{ id: 'permit-montclair-to-cbd', name: 'Montclair \u2192 CBD', toward: 'Durban CBD' }],
+  });
+  assert.equal((await owner.send('GET', '/api/owner/lines')).body.lines[0].permit.ending, '9KZN');
+  assert.equal((await rider.send('POST', '/api/owner/permit-match', { body: { number: 'LB 0457' } })).status, 403);
+  assert.equal((await rider.send('GET', '/api/owner/lines')).status, 403);
 
   assert.deepEqual((await owner.send('DELETE', '/api/lines/permit-montclair-to-cbd')).body, { ok: true });
   assert.deepEqual((await world.send('GET', '/api/lines')).body.lines, []);
@@ -687,8 +703,162 @@ test('owner: every owner action is switched off until OWNER_KEY is set', async (
     (await world.send('GET', '/api/owner/feedback', { headers: { Authorization: 'Bearer x' } })).status,
     503,
   );
+  for (const [method, path, body] of [
+    ['POST', '/api/lines', publishedLine({ status: 'verified', permit: checkedPermit() })],
+    ['POST', '/api/owner/permit-match', { number: 'LB 0457/2019-KZN' }],
+    ['GET', '/api/owner/lines'],
+  ]) {
+    const answer = await rider.send(/** @type {string} */ (method), /** @type {string} */ (path), { body });
+    assert.equal(answer.status, 503, `${method} ${path}`);
+  }
   // everything else still works
   assert.equal((await vote(rider, LINE, 'yes')).status, 200);
+});
+
+/* ---------- v0.16: a scanned permit finds its route, and updating the route leaves exactly one ---------- */
+
+/**
+ * Send as the owner with the key (no session, no Origin), as the owner page over the internet can.
+ * @param {World} world
+ * @param {string} method
+ * @param {string} path
+ * @param {unknown} [body]
+ */
+const asOwnerByKey = (world, method, path, body) =>
+  world.send(method, path, { body, headers: world.ownerHeaders, origin: null });
+
+test('permit match: the published routes of a permit, found by its number however it is typed; owner only', async () => {
+  const world = createWorld();
+  const first = publishedLine({ id: 'permit-montclair-to-cbd-aaaaaa', status: 'verified', permit: checkedPermit() });
+  const back = publishedLine({
+    id: 'permit-cbd-to-montclair-aaaaaa',
+    name: 'CBD \u2192 Montclair',
+    toward: 'Montclair',
+    status: 'verified',
+    permit: checkedPermit(),
+  });
+  const other = publishedLine({
+    id: 'permit-woodlands-to-cbd-bbbbbb',
+    name: 'Woodlands \u2192 CBD',
+    status: 'verified',
+    permit: checkedPermit({ number: 'LB 0458/2019-KZN' }),
+  });
+  for (const body of [first, back, other, publishedLine({ id: 'permit-old-kind-cccccc' })]) {
+    assert.equal((await asOwnerByKey(world, 'POST', '/api/lines', body)).status, 200);
+  }
+  const match = (/** @type {unknown} */ number) => asOwnerByKey(world, 'POST', '/api/owner/permit-match', { number });
+
+  for (const typed of ['LB 0457/2019-KZN', 'lb04572019kzn', ' LB-0457.2019 KZN ']) {
+    assert.deepEqual((await match(typed)).body.lines.map((/** @type {any} */ l) => l.id).sort(), [
+      'permit-cbd-to-montclair-aaaaaa',
+      'permit-montclair-to-cbd-aaaaaa',
+    ]);
+  }
+  assert.deepEqual((await match('LB 0458/2019-KZN')).body, {
+    lines: [{ id: 'permit-woodlands-to-cbd-bbbbbb', name: 'Woodlands \u2192 CBD', toward: 'Durban CBD' }],
+  });
+  assert.deepEqual((await match('LB 9999/2019-KZN')).body, { lines: [] });
+
+  // bad input: one plain sentence
+  const empty = await match('');
+  assert.deepEqual([empty.status, empty.body], [400, { error: 'Type the permit number.' }]);
+  assert.deepEqual((await match(42)).body, { error: 'Type the permit number.' });
+  assert.deepEqual((await match('NO DIGITS')).body, { error: 'Check the permit number: it has no digits.' });
+  const big = await world.send('POST', '/api/owner/permit-match', {
+    raw: JSON.stringify({ number: 'A1'.repeat(600) }),
+    headers: world.ownerHeaders,
+    origin: null,
+  });
+  assert.deepEqual([big.status, big.body.error], [413, 'That permit number is too long.']);
+  const broken = await world.send('POST', '/api/owner/permit-match', {
+    raw: '{',
+    headers: world.ownerHeaders,
+    origin: null,
+  });
+  assert.equal(broken.status, 400);
+
+  // owner only, with the same rules as the other owner actions
+  const guest = await world.send('POST', '/api/owner/permit-match', { body: { number: 'LB 0457/2019-KZN' } });
+  assert.deepEqual([guest.status, guest.body], [401, SIGN_IN]);
+  const wrongKey = await world.send('POST', '/api/owner/permit-match', {
+    body: { number: 'LB 0457/2019-KZN' },
+    headers: { Authorization: 'Bearer not-the-owner-key' },
+    origin: null,
+  });
+  assert.equal(wrongKey.status, 401);
+  const [rider] = await riders(world, ['Ayanda']);
+  const fromElsewhere = await rider.send('POST', '/api/owner/permit-match', {
+    body: { number: 'LB 0457/2019-KZN' },
+    origin: 'https://evil.test',
+  });
+  assert.deepEqual(fromElsewhere.body, { error: 'Not allowed from another site.' });
+  assert.equal((await world.send('GET', '/api/owner/permit-match')).status, 405);
+});
+
+test('update the route: a new line that replaces a published one takes it down in the same step; the same id updates in place', async () => {
+  const world = createWorld();
+  const ids = async () => (await world.send('GET', '/api/lines')).body.lines.map((/** @type {any} */ l) => l.id);
+  const old = publishedLine({ id: 'permit-montclair-to-cbd-aaaaaa', status: 'verified', permit: checkedPermit() });
+  assert.deepEqual((await asOwnerByKey(world, 'POST', '/api/lines', old)).body.replaced, []);
+
+  // publishing the same id again updates it in place: still one line, with the new details
+  const renamed = { ...old, name: 'Montclair \u2192 Durban CBD' };
+  const again = await asOwnerByKey(world, 'POST', '/api/lines', renamed);
+  assert.deepEqual(again.body, { ok: true, id: old.id, length_m: 2442, replaced: [] });
+  assert.deepEqual(await ids(), [old.id]);
+  assert.equal((await world.send('GET', '/api/lines')).body.lines[0].name, 'Montclair \u2192 Durban CBD');
+
+  // the permit scanned again with a corrected route: the new line names the old one in `replaces`
+  const updated = publishedLine({
+    id: 'permit-montclair-to-cbd-dddddd',
+    status: 'verified',
+    permit: checkedPermit({ validUntil: '2028-01' }),
+    replaces: [old.id, 'permit-not-published-eeeeee'],
+  });
+  const answer = await asOwnerByKey(world, 'POST', '/api/lines', updated);
+  assert.deepEqual(answer.body, { ok: true, id: updated.id, length_m: 2442, replaced: [old.id] });
+  assert.deepEqual(await ids(), [updated.id]);
+  assert.deepEqual(world.storage.keys('line:'), [`line:${updated.id}`]);
+  // the estimated line the old route stood in for stays replaced, so riders get exactly one line for this route
+  const [kept] = (await world.send('GET', '/api/lines')).body.lines;
+  assert.deepEqual(kept.replaces, ['permit-not-published-eeeeee', 'montclair-cbd']);
+  assert.equal(kept.permit.validUntil, '2028-01');
+
+  // a line never takes itself down, and lines it does not name stay
+  const other = publishedLine({ id: 'permit-woodlands-to-cbd-bbbbbb', replaces: [] });
+  await asOwnerByKey(world, 'POST', '/api/lines', other);
+  const self = await asOwnerByKey(world, 'POST', '/api/lines', { ...updated, replaces: [updated.id] });
+  assert.deepEqual(self.body.replaced, []);
+  assert.deepEqual((await ids()).sort(), [updated.id, other.id].sort());
+
+  // the owner's account can update a route the same way
+  const [owner] = await riders(world, ['Sipho']);
+  await owner.send('POST', '/api/me/owner', { headers: world.ownerHeaders });
+  const byAccount = await owner.send('POST', '/api/lines', {
+    body: publishedLine({ id: 'permit-woodlands-to-cbd-ffffff', replaces: [other.id] }),
+  });
+  assert.deepEqual(byAccount.body.replaced, [other.id]);
+  assert.deepEqual((await ids()).sort(), ['permit-woodlands-to-cbd-ffffff', updated.id].sort());
+});
+
+test('update the route: with 200 routes published, one that replaces a published route still goes up', async () => {
+  const world = createWorld();
+  for (let i = 0; i < 200; i++) {
+    await world.storage.put(`line:permit-line-${i}`, { ...publishedLine({ id: `permit-line-${i}` }), replaces: [] });
+  }
+  const extra = await asOwnerByKey(world, 'POST', '/api/lines', publishedLine({ id: 'permit-one-more', replaces: [] }));
+  assert.deepEqual(
+    [extra.status, extra.body.error],
+    [409, 'There are already 200 published routes. Take some down first.'],
+  );
+  const instead = await asOwnerByKey(
+    world,
+    'POST',
+    '/api/lines',
+    publishedLine({ id: 'permit-one-more', replaces: ['permit-line-7'] }),
+  );
+  assert.deepEqual(instead.body.replaced, ['permit-line-7']);
+  assert.equal(world.storage.keys('line:').length, 200);
 });
 
 /* ---------- the alarm ---------- */

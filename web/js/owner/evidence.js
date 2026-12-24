@@ -8,6 +8,7 @@
 import { $ } from '../shared/dom.js';
 import { html, icon, setHTML } from '../shared/html.js';
 import { HONEST_NOTE, checkPermit, serverChecks } from '../permit-check.js';
+import { andList, roadsNotDriven } from './editor.js';
 
 /** @typedef {import('./editor.js').Draft} Draft */
 /** @typedef {import('../permit-check.js').PermitCheck} PermitCheck */
@@ -58,7 +59,10 @@ export function prepareEvidence(draft) {
   box('mapChecked').checked = false;
   if (source?.kind === 'permit') {
     currentText = source.text;
-    result = checkPermit({ text: source.text, parsed: source.route, drawn: draft, now: new Date() });
+    result = withRoadsDriven(
+      checkPermit({ text: source.text, parsed: source.route, drawn: draft, now: new Date() }),
+      roadsNotDriven(draft),
+    );
     // the tick is about the permit, not the drawing: it stays while the same permit is redrawn
     box('seen').checked = tickedFor === currentText;
     setHTML($('checks'), html`${result.checks.map(checkRow)}`);
@@ -71,6 +75,30 @@ export function prepareEvidence(draft) {
       ? html`Riders see this route marked <span class="tag permit">FROM A TAXI PERMIT</span>.`
       : html`Riders see this route marked <span class="tag riders">CONFIRMED BY RIDERS</span>.`,
   );
+}
+
+/**
+ * "Its route is on the map" counts the permit's roads the map knows, not the ones the drawn line runs along. A listed
+ * road the line does not use (the road list says 0.0 km) means the order or the road is wrong: Look again, naming the
+ * road, never OK. A check that already stops publishing stays as it is.
+ * @param {ReturnType<typeof checkPermit>} checked
+ * @param {{ route: string[], back: string[] }} unused the listed roads the route, and the way back, do not use
+ * @returns {ReturnType<typeof checkPermit>}
+ */
+function withRoadsDriven(checked, unused) {
+  if (!unused.route.length && !unused.back.length) return checked;
+  const said = [
+    unused.route.length ? `The drawn route does not use ${andList(unused.route)}.` : '',
+    unused.back.length ? `The way back does not use ${andList(unused.back)}.` : '',
+  ].filter(Boolean);
+  const several = unused.route.length + unused.back.length > 1;
+  const fix = `Check the order of the roads in step 3, or remove ${several ? 'them' : 'it'}.`;
+  const checks = checked.checks.map(check =>
+    check.id === 'route' && check.state !== 'fail'
+      ? { ...check, state: /** @type {const} */ ('warn'), detail: [...said, fix].join(' ') }
+      : check,
+  );
+  return { ...checked, checks };
 }
 
 /** @param {PermitCheck} check */

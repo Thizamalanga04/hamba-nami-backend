@@ -90,6 +90,8 @@
       <svg class="ic"><use href="#i-target" /></svg>
     </div>
 
+    <!-- round buttons over the map: the menu at the top left (it opens from the left), locate and "whole trip" at the
+         right (style.css places them) -->
     <div id="fabs">
       <button
         id="menuBtn"
@@ -153,9 +155,11 @@
 
       <section id="home" aria-labelledby="home-title">
         <h1 id="home-title" class="sr-only">Hamba nami: taxi routes in Durban south</h1>
-        <button id="pill" class="pill" type="button" data-action="search-to">
-          <svg class="ic" aria-hidden="true"><use href="#i-search" /></svg><span>Where to?</span>
-        </button>
+        <div class="find">
+          <button id="pill" class="pill" type="button" data-action="search-to">
+            <svg class="ic" aria-hidden="true"><use href="#i-search" /></svg><span>Where to?</span>
+          </button>
+        </div>
         <!-- First paint = the app's first render for a new visitor, so the panel does not jump when the app starts. -->
         <div id="chips" class="chiprow">
           <button type="button" class="cc" data-action="saved" data-key="home">
@@ -190,7 +194,7 @@
             ><button type="button" class="btn solid" id="sg-go" data-action="suggest-go">Take a taxi</button>
           </div>
         </div>
-        <h2 class="cap" id="nearCap">Taxi routes</h2>
+        <h2 class="cap eyebrow" id="nearCap">Taxi routes</h2>
         <div id="near" class="list" role="group" aria-labelledby="nearCap" aria-busy="true">
           <div class="skel" aria-hidden="true"></div>
           <div class="skel" aria-hidden="true"></div>
@@ -215,7 +219,9 @@
         </div>
         <div id="noroute" class="card" hidden></div>
         <div id="best" hidden>
-          <div class="rt"><b id="total"></b> <small id="total-unit"></small> <span id="count"></span></div>
+          <div class="rt">
+            <b id="total"></b> <small id="total-unit"></small> <span id="sure"></span> <span id="count"></span>
+          </div>
           <p id="via"></p>
           <div id="tag"></div>
           <div id="strip"></div>
@@ -224,12 +230,14 @@
         <div id="alts" role="group" aria-label="Ways to go" hidden></div>
         <div id="planBtns" class="btn-row sticky" hidden>
           <button id="saveTrip" type="button" class="btn ghost" data-action="save-trip" aria-pressed="false">
-            <svg class="ic inline" aria-hidden="true"><use href="#i-star" /></svg>Save
+            <svg class="ic inline" aria-hidden="true"><use href="#i-star" /></svg><span class="btn-word">Save</span>
           </button>
           <button id="share" type="button" class="btn ghost" data-action="share">
-            <svg class="ic inline" aria-hidden="true"><use href="#i-share" /></svg>Share
+            <svg class="ic inline" aria-hidden="true"><use href="#i-share" /></svg><span class="btn-word">Share</span>
           </button>
-          <button id="go" type="button" class="btn solid" data-action="go">Go now</button>
+          <button id="go" type="button" class="btn solid" data-action="go">
+            <svg class="ic inline" aria-hidden="true"><use href="#i-go" /></svg>Go now
+          </button>
         </div>
       </section>
 
