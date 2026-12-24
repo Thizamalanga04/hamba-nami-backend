@@ -153,6 +153,13 @@ Think of three guards, one after the other:
    a month; a build takes a minute or two.
 Phones then download the new version in the background and show **A new version is ready** with an **Update** button.
 
+**Version tags** (v0.16.1, ...) are name labels on the commits in GitHub, so you can find any release later. When
+GitHub's checks are green, its `tag` job adds the label to every release commit that has none. Seven old releases
+(v0.14.0 to v0.16.0) need you once, because GitHub does not let its robot label them: on GitHub open the repo >
+**Releases** > **Draft a new release** > **Choose a tag**, type `v0.16.0`, pick **Create new tag**, set **Target** to
+the commit `v0.16.0: ...` (under **Recent commits**), title it `v0.16.0`, then **Publish release**. Do the same for
+v0.15.0 and v0.14.4 if you want them (older ones are fine without).
+
 ## Undo a release (roll back)
 If a release that passed the checks still turns out bad, put the previous version back live in about a minute:
 1. In the Cloudflare dashboard open **Workers & Pages** > `hamba-nami-backend` > **Deployments**.

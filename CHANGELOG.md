@@ -1,3 +1,6 @@
+## v0.16.2 - 2026-12-24
+- GitHub's tag step skips old releases it may not label (with a warning) instead of failing; how to add those once
+
 ## v0.16.1 - 2026-12-24
 - Release tags reach GitHub: CI tags every release once its checks pass, old releases included; release notes no longer repeat the version
 
