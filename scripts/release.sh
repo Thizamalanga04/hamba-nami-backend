@@ -8,6 +8,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 MSG="${1:?Say what changed, e.g. scripts/release.sh \"Fix rank badges\"}"
+# the version is added in front by this script: drop one typed in front of the message ("v0.16.0: ...")
+MSG=$(printf '%s' "$MSG" | sed -E 's/^v?[0-9]+\.[0-9]+\.[0-9]+:?[[:space:]]*//')
 PART="${2:-patch}"
 
 fail() {
@@ -121,7 +123,12 @@ for wait in 0 2 4 8 16; do
   echo "  push failed (network?), trying again..."
 done
 [ "$PUSHED" = 1 ] || fail "Could not reach GitHub. v$NEW is committed here: check your internet, then run: git push && git push origin v$NEW"
-git push -q origin "v$NEW" 2>/dev/null || echo "  (version tag not pushed: harmless)"
+if git push -q origin "v$NEW" 2>/dev/null; then
+  echo "  Version tag v$NEW pushed."
+else
+  # some computers may only push branches (a cloud session): GitHub's CI adds the tag once its checks pass
+  echo "  Version tag: this computer may not push tags; GitHub's CI adds v$NEW when its checks pass."
+fi
 
 echo "5/5 Done: v$NEW"
 echo "  Try it on this computer:  npm run serve   then open http://127.0.0.1:8080"

@@ -1,3 +1,6 @@
+## v0.16.1 - 2026-12-24
+- Release tags reach GitHub: CI tags every release once its checks pass, old releases included; release notes no longer repeat the version
+
 ## v0.16.0 - 2026-12-24
 - v0.16.0: Owner dashboard with a left menu, camera permit scanner and a three-step checklist (permit number, region, taxi association) that publishes or updates the route; stronger privacy for names on permits; the app's own fonts; menu on the left; nothing cut short on small and sideways phones
 

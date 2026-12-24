@@ -62,3 +62,34 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  # Version tags (v0.16.0, ...): scripts/release.sh pushes one, but some computers may not push tags (a cloud session's
+  # GitHub access only pushes branches). So once every check is green on main, GitHub tags each release commit
+  # ("v0.16.0: ...") that has no tag yet, old ones included. Tags are labels on commits: nothing is deployed by them.
+  tag:
+    needs: [check, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag release commits that have no tag yet
+        run: |
+          git fetch --tags --force -q
+          added=""
+          while read -r sha version; do
+            if [ -z "$(git tag -l "$version")" ]; then
+              git tag "$version" "$sha"
+              added="$added $version"
+            fi
+          done < <(git log --format='%H %s' | sed -nE 's/^([0-9a-f]{40}) (v[0-9]+\.[0-9]+\.[0-9]+): .*/\1 \2/p' | awk '!seen[$2]++')
+          if [ -n "$added" ]; then
+            git push origin $added
+            echo "Tagged:$added"
+          else
+            echo "Every release already has its tag."
+          fi

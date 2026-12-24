@@ -30,7 +30,7 @@ Owner: solo, beginner developer on a MacBook, under 10 hrs/week, budget under R5
 ## How to ship EVERY change (automatic, no zips)
 1. Make the edit in this repo.
 2. Run `scripts/release.sh "<one line of what changed>"` (add `minor` for bigger features).
-   It refreshes the offline list (`npm run stamp`), runs every check (`npm run check`, pytest, and the browser tests when Chromium is installed), bumps `VERSION` (also stamped into `web/sw.js` and `web/version.json`), updates `CHANGELOG.md`, commits, tags and pushes. Cloudflare redeploys from GitHub.
+   It refreshes the offline list (`npm run stamp`), runs every check (`npm run check`, pytest, and the browser tests when Chromium is installed), bumps `VERSION` (also stamped into `web/sw.js` and `web/version.json`), updates `CHANGELOG.md`, commits, tags and pushes. Cloudflare redeploys from GitHub. Where a computer may not push tags (a cloud session only pushes branches), CI's `tag` job adds every missing release tag once its checks pass.
 3. If tests fail, fix them before shipping. Never push a red build.
 4. A push is not the same as live. `release.sh` checks the live version at the end; if you ship any other way, run `scripts/check_live.sh 300`. Never say "it's live" unless it printed LIVE OK. If it says BEHIND, that is the next job: find out why before adding more releases.
 5. Tell the owner the new version number and what to look at.
